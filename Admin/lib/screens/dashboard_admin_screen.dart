@@ -46,7 +46,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
   void _showComingSoon(String namaMenu) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$namaMenu akan ditambahkan pada step berikutnya.'),
+        content: Text('$namaMenu segera hadir.'),
       ),
     );
   }
@@ -232,7 +232,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
                       borderRadius: BorderRadius.circular(KostaraRadius.full),
                     ),
                     child: Text(
-                      'FR-10',
+                      'Info',
                       style: KostaraTextStyles.mono(
                         fontSize: 10,
                         fontWeight: FontWeight.w600,

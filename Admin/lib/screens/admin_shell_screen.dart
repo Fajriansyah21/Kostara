@@ -9,6 +9,7 @@ import '../widgets/kostara_floating_navbar.dart';
 import '../widgets/kostara_header.dart';
 import '../widgets/kostara_pill_button.dart';
 import 'dashboard_admin_screen.dart';
+import 'unit/manajemen_unit_screen.dart';
 
 class AdminShellScreen extends StatefulWidget {
   const AdminShellScreen({super.key});
@@ -40,12 +41,10 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
     });
   }
 
-  void _openModulePreview(String title, String frCode) {
+  void _openModulePreview(String title) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          '$title ($frCode) akan ditambahkan pada step berikutnya.',
-        ),
+        content: Text('$title segera hadir.'),
       ),
     );
   }
@@ -157,13 +156,13 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                       Expanded(
                         child: _SheetBentoTile(
                           title: 'Komplain',
-                          subtitle: 'FR-08',
+                          subtitle: 'Laporan kerusakan',
                           icon: Icons.report_problem_outlined,
                           tone: BentoTone.dusty,
                           badgeCount: komplainAktif,
                           onTap: () {
                             Navigator.of(sheetContext).pop();
-                            _openModulePreview('Manajemen Komplain', 'FR-08');
+                            _openModulePreview('Manajemen Komplain');
                           },
                         ),
                       ),
@@ -171,12 +170,12 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                       Expanded(
                         child: _SheetBentoTile(
                           title: 'Pengumuman',
-                          subtitle: 'FR-09',
+                          subtitle: 'Info untuk penghuni',
                           icon: Icons.campaign_outlined,
                           tone: BentoTone.warm,
                           onTap: () {
                             Navigator.of(sheetContext).pop();
-                            _openModulePreview('Papan Pengumuman', 'FR-09');
+                            _openModulePreview('Papan Pengumuman');
                           },
                         ),
                       ),
@@ -219,25 +218,18 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 onNavigateTab: _handleNavTap,
                 onOpenKeuangan: _openKeuangan,
                 onOpenKomplain: () =>
-                    _openModulePreview('Manajemen Komplain', 'FR-08'),
+                    _openModulePreview('Manajemen Komplain'),
                 onOpenPengumuman: () =>
-                    _openModulePreview('Papan Pengumuman', 'FR-09'),
+                    _openModulePreview('Papan Pengumuman'),
               ),
+              ManajemenUnitScreen(bottomInset: _navbarBottomSpace),
               const _ModulePlaceholderView(
-                eyebrow: 'FR-11',
-                firstTitle: 'KELOLA',
-                secondTitle: 'UNIT.',
-                icon: Icons.home_work_outlined,
-                emptyTitle: 'Manajemen Unit & Kamar',
-                emptyMessage: 'Daftar unit, filter status, galeri foto kamar, dan tombol tambah unit akan dipasang di step berikutnya.',
-              ),
-              const _ModulePlaceholderView(
-                eyebrow: 'FR-06 • FR-07 • FR-12',
+                eyebrow: 'PENGHUNI & KONTRAK',
                 firstTitle: 'DATA',
                 secondTitle: 'PENGHUNI.',
                 icon: Icons.people_outline_rounded,
                 emptyTitle: 'Verifikasi, Pembayaran & PDF Pak RT',
-                emptyMessage: 'Pemeriksaan KTP/KK/wajah, konfirmasi bayar, unggah perjanjian, dan kirim PDF ke Pak RT akan dipasang di sini.',
+                emptyMessage: 'Fitur ini sedang disiapkan dan akan segera tersedia.',
               ),
               _KeuanganPlaceholderTab(
                 sectionIndex: _keuanganSectionIndex,
@@ -371,7 +363,7 @@ class _KeuanganPlaceholderTab extends StatelessWidget {
     final isTagihan = sectionIndex == 0;
 
     return _ModulePlaceholderView(
-      eyebrow: isTagihan ? 'FR-13' : 'FR-14',
+      eyebrow: isTagihan ? 'TAGIHAN BULANAN' : 'ARUS KAS',
       firstTitle: 'PUSAT',
       secondTitle: 'KEUANGAN.',
       icon: isTagihan
@@ -379,8 +371,8 @@ class _KeuanganPlaceholderTab extends StatelessWidget {
           : Icons.account_balance_wallet_outlined,
       emptyTitle: isTagihan ? 'Tagihan Sampah & Pengingat WA' : 'Arus Kas',
       emptyMessage: isTagihan
-          ? 'Generator tagihan sampah bulanan dan tombol kirim pengingat jatuh tempo WhatsApp akan dipasang di sini.'
-          : 'Rekap pemasukan, input biaya perawatan, dan hitungan keuntungan bersih akan dipasang di sini.',
+          ? 'Fitur ini sedang disiapkan dan akan segera tersedia.'
+          : 'Fitur ini sedang disiapkan dan akan segera tersedia.',
       headerExtra: Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
