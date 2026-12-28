@@ -11,7 +11,8 @@ void main() {
     await tester.pumpWidget(const KostaraAdminApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('Kostara Admin'), findsOneWidget);
+    expect(find.text('KOSTARA'), findsOneWidget);
+    expect(find.text('PORTAL PEMILIK'), findsOneWidget);
     expect(find.text('MASUK'), findsOneWidget);
   });
 }

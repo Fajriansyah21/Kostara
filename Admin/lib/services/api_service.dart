@@ -94,14 +94,17 @@ class ApiService {
     }
   }
 
-  Future<JsonMap> get(String endpoint, {bool auth = true}) async {
+  Future<JsonMap> get(
+    String endpoint, {
+    StringMap? query,
+    bool auth = true,
+  }) async {
     final headers = await _headers(withAuth: auth);
-    return _send(
-      () => http.get(
-        Uri.parse('${ApiConfig.apiBaseUrl}$endpoint'),
-        headers: headers,
-      ),
-    );
+    var uri = Uri.parse('${ApiConfig.apiBaseUrl}$endpoint');
+    if (query != null && query.isNotEmpty) {
+      uri = uri.replace(queryParameters: query);
+    }
+    return _send(() => http.get(uri, headers: headers));
   }
 
   Future<JsonMap> post(

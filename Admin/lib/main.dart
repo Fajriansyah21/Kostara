@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'screens/dashboard_admin_screen.dart';
 import 'screens/login_admin_screen.dart';
+import 'providers/dashboard_provider.dart';
 
 import 'core/app_theme.dart';
 
@@ -19,6 +20,7 @@ class KostaraAdminApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()..checkSession()),
+        ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ],
       child: MaterialApp(
         title: 'Kostara Admin',
