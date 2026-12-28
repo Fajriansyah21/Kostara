@@ -13,7 +13,20 @@ import '../widgets/kostara_pill_button.dart';
 import '../widgets/metric_summary_card.dart';
 
 class DashboardAdminScreen extends StatefulWidget {
-  const DashboardAdminScreen({super.key});
+  final double bottomInset;
+  final ValueChanged<int>? onNavigateTab;
+  final ValueChanged<int>? onOpenKeuangan;
+  final VoidCallback? onOpenKomplain;
+  final VoidCallback? onOpenPengumuman;
+
+  const DashboardAdminScreen({
+    super.key,
+    this.bottomInset = KostaraSpacing.section,
+    this.onNavigateTab,
+    this.onOpenKeuangan,
+    this.onOpenKomplain,
+    this.onOpenPengumuman,
+  });
 
   @override
   State<DashboardAdminScreen> createState() => _DashboardAdminScreenState();
@@ -36,6 +49,38 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
         content: Text('$namaMenu akan ditambahkan pada step berikutnya.'),
       ),
     );
+  }
+
+  void _openTab(int index, String fallbackLabel) {
+    if (widget.onNavigateTab != null) {
+      widget.onNavigateTab!(index);
+    } else {
+      _showComingSoon(fallbackLabel);
+    }
+  }
+
+  void _openKeuangan(int sectionIndex, String fallbackLabel) {
+    if (widget.onOpenKeuangan != null) {
+      widget.onOpenKeuangan!(sectionIndex);
+    } else {
+      _showComingSoon(fallbackLabel);
+    }
+  }
+
+  void _openKomplain() {
+    if (widget.onOpenKomplain != null) {
+      widget.onOpenKomplain!();
+    } else {
+      _showComingSoon('Komplain');
+    }
+  }
+
+  void _openPengumuman() {
+    if (widget.onOpenPengumuman != null) {
+      widget.onOpenPengumuman!();
+    } else {
+      _showComingSoon('Pengumuman');
+    }
   }
 
   Future<void> _logout() async {
@@ -277,11 +322,11 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         KostaraSpacing.page,
         KostaraSpacing.sm,
         KostaraSpacing.page,
-        KostaraSpacing.section,
+        widget.bottomInset,
       ),
       children: [
         if (dash.errorMessage != null) ...[
@@ -308,7 +353,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
                   value: '${d.terisi}',
                   icon: Icons.door_front_door_rounded,
                   tone: BentoTone.deep,
-                  onTap: () => _showComingSoon('Unit & Kamar'),
+                  onTap: () => _openTab(1, 'Unit & Kamar'),
                 ),
               ),
               const SizedBox(width: KostaraSpacing.md),
@@ -318,7 +363,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
                   value: '${d.kosong}',
                   icon: Icons.meeting_room_outlined,
                   tone: BentoTone.dusty,
-                  onTap: () => _showComingSoon('Unit & Kamar'),
+                  onTap: () => _openTab(1, 'Unit & Kamar'),
                 ),
               ),
             ],
@@ -336,7 +381,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
                   icon: Icons.warning_amber_rounded,
                   color: KostaraColors.warning,
                   tone: BentoTone.warm,
-                  onTap: () => _showComingSoon('Tagihan & WA'),
+                  onTap: () => _openKeuangan(0, 'Tagihan & WA'),
                 ),
               ),
               const SizedBox(width: KostaraSpacing.md),
@@ -355,7 +400,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
         // Ringkasan Keuangan Bulan Ini
         BentoCard(
           tone: BentoTone.light,
-          onTap: () => _showComingSoon('Arus Kas'),
+          onTap: () => _openKeuangan(1, 'Arus Kas'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -473,7 +518,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
                 label: 'Pembayaran menunggu konfirmasi',
                 count: d.pembayaranMenungguKonfirmasi,
                 accent: KostaraColors.warning,
-                onTap: () => _showComingSoon('Penghuni'),
+                onTap: () => _openTab(2, 'Penghuni'),
               ),
               const SizedBox(height: KostaraSpacing.sm),
               _actionRow(
@@ -482,7 +527,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
                 label: 'Komplain aktif',
                 count: d.komplainAktif,
                 accent: KostaraColors.error,
-                onTap: () => _showComingSoon('Komplain'),
+                onTap: _openKomplain,
               ),
             ],
           ),
@@ -506,12 +551,14 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
             label: 'Unit & Kamar',
             icon: Icons.home_work_outlined,
             tone: BentoTone.light,
+            onTap: () => _openTab(1, 'Unit & Kamar'),
           ),
           _MenuTileData(
             label: 'Penghuni',
             icon: Icons.people_outline_rounded,
             tone: BentoTone.warm,
             badgeCount: d.pembayaranMenungguKonfirmasi,
+            onTap: () => _openTab(2, 'Penghuni'),
           ),
         ),
         const SizedBox(height: KostaraSpacing.md),
@@ -521,11 +568,13 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
             label: 'Tagihan & WA',
             icon: Icons.receipt_long_outlined,
             tone: BentoTone.dusty,
+            onTap: () => _openKeuangan(0, 'Tagihan & WA'),
           ),
           _MenuTileData(
             label: 'Arus Kas',
             icon: Icons.account_balance_wallet_outlined,
             tone: BentoTone.light,
+            onTap: () => _openKeuangan(1, 'Arus Kas'),
           ),
         ),
         const SizedBox(height: KostaraSpacing.md),
@@ -536,11 +585,13 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
             icon: Icons.report_problem_outlined,
             tone: BentoTone.dusty,
             badgeCount: d.komplainAktif,
+            onTap: _openKomplain,
           ),
           _MenuTileData(
             label: 'Pengumuman',
             icon: Icons.campaign_outlined,
             tone: BentoTone.warm,
+            onTap: _openPengumuman,
           ),
         ),
       ],
@@ -701,7 +752,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
 
     return BentoCard(
       tone: BentoTone.light,
-      onTap: () => _showComingSoon('Arus Kas'),
+      onTap: () => _openKeuangan(1, 'Arus Kas'),
       padding: const EdgeInsets.all(KostaraSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -891,7 +942,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
       tone: item.tone,
       radius: KostaraRadius.md,
       padding: const EdgeInsets.all(KostaraSpacing.lg),
-      onTap: () => _showComingSoon(item.label),
+      onTap: item.onTap ?? () => _showComingSoon(item.label),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -959,11 +1010,13 @@ class _MenuTileData {
   final IconData icon;
   final BentoTone tone;
   final int badgeCount;
+  final VoidCallback? onTap;
 
   const _MenuTileData({
     required this.label,
     required this.icon,
     required this.tone,
     this.badgeCount = 0,
+    this.onTap,
   });
 }
