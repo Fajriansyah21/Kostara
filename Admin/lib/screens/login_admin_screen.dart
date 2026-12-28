@@ -100,9 +100,12 @@ class _LoginAdminScreenState extends State<LoginAdminScreen> {
                       ),
                       validator: (value) {
                         final text = value?.trim() ?? '';
-                        if (text.isEmpty) return 'Email wajib diisi.';
-                        if (!text.contains('@'))
+                        if (text.isEmpty) {
+                          return 'Email wajib diisi.';
+                        }
+                        if (!text.contains('@')) {
                           return 'Format email tidak valid.';
+                        }
                         return null;
                       },
                     ),

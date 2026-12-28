@@ -5,6 +5,8 @@ import 'providers/auth_provider.dart';
 import 'screens/dashboard_admin_screen.dart';
 import 'screens/login_admin_screen.dart';
 
+import 'core/app_theme.dart';
+
 void main() {
   runApp(const KostaraAdminApp());
 }
@@ -21,10 +23,7 @@ class KostaraAdminApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Kostara Admin',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1D4ED8)),
-          useMaterial3: true,
-        ),
+        theme: AppTheme.light(),
         home: const _AuthGate(),
       ),
     );
