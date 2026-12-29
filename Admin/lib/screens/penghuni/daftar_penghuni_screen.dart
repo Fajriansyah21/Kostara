@@ -5,6 +5,7 @@ import '../../core/app_theme.dart';
 import '../../core/format_helper.dart';
 import '../../models/kontrak_model.dart';
 import '../../models/verifikasi_model.dart';
+import 'detail_penghuni_screen.dart';
 import '../../providers/penghuni_provider.dart';
 import '../../widgets/kostara_bento_card.dart';
 import '../../widgets/kostara_header.dart';
@@ -93,13 +94,13 @@ class _DaftarPenghuniScreenState extends State<DaftarPenghuniScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !sheetContext.mounted) return;
 
     final error = await context.read<PenghuniProvider>().updateStatusVerifikasi(
       item.id,
       status: 'disetujui',
     );
-    if (!mounted) return;
+    if (!mounted || !sheetContext.mounted) return;
     if (error == null) {
       Navigator.of(sheetContext).pop();
       _showMessage('Verifikasi disetujui.');
@@ -151,7 +152,7 @@ class _DaftarPenghuniScreenState extends State<DaftarPenghuniScreen> {
       ),
     );
 
-    if (confirmed != true || !mounted) {
+    if (confirmed != true || !mounted || !sheetContext.mounted) {
       controller.dispose();
       return;
     }
@@ -163,7 +164,7 @@ class _DaftarPenghuniScreenState extends State<DaftarPenghuniScreen> {
       status: 'ditolak',
       catatanRevisi: catatan,
     );
-    if (!mounted) return;
+    if (!mounted || !sheetContext.mounted) return;
     if (error == null) {
       Navigator.of(sheetContext).pop();
       _showMessage('Verifikasi ditolak.');
@@ -483,7 +484,11 @@ class _DaftarPenghuniScreenState extends State<DaftarPenghuniScreen> {
           if (callback != null) {
             callback(item);
           } else {
-            _showMessage('Detail kontrak & PDF Pak RT segera tersedia.');
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => DetailPenghuniScreen(kontrakId: item.id),
+              ),
+            );
           }
         },
         child: Column(
