@@ -213,4 +213,111 @@ class ApiService {
       );
     }
   }
+
+  Future<Uint8List> getPrivateBytes(String urlOrPath) async {
+    try {
+      final token = await getToken();
+      final headers = <String, String>{
+        'Accept': '*/*',
+        if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+      };
+      final uri = Uri.parse(urlOrPath);
+      final Uri requestUri;
+      if (uri.hasScheme) {
+        requestUri = uri;
+      } else if (urlOrPath.startsWith('/api/')) {
+        final base = Uri.parse(ApiConfig.apiBaseUrl);
+        requestUri = Uri.parse('${base.origin}$urlOrPath');
+      } else if (urlOrPath.startsWith('/')) {
+        requestUri = Uri.parse('${ApiConfig.apiBaseUrl}$urlOrPath');
+      } else {
+        requestUri = Uri.parse('${ApiConfig.apiBaseUrl}/$urlOrPath');
+      }
+
+      final response = await http.get(requestUri, headers: headers)
+          .timeout(ApiConfig.timeout);
+      if (response.statusCode == 200) return response.bodyBytes;
+      throw ApiException(
+        response.statusCode,
+        _errorMessageFromResponse(response),
+      );
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const ApiException(
+        0,
+        'Waktu koneksi habis. Pastikan server Laravel aktif.',
+      );
+    } on http.ClientException {
+      throw const ApiException(
+        0,
+        'Tidak dapat terhubung ke server. Periksa alamat API, CORS, atau jaringan.',
+      );
+    } catch (_) {
+      throw const ApiException(
+        0,
+        'Terjadi gangguan koneksi ke server. Coba lagi.',
+      );
+    }
+  }
+
+  Future<JsonMap> postMultipartBytes(
+    String endpoint, {
+    Map<String, String> fields = const {},
+    required String fileField,
+    required Uint8List bytes,
+    required String filename,
+  }) async {
+    final token = await getToken();
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('${ApiConfig.apiBaseUrl}$endpoint'),
+    )
+      ..headers['Accept'] = 'application/json';
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    request.fields.addAll(fields);
+    request.files.add(
+      http.MultipartFile.fromBytes(fileField, bytes, filename: filename),
+    );
+
+    try {
+      final streamed = await request.send().timeout(ApiConfig.uploadTimeout);
+      final response = await http.Response.fromStream(streamed)
+          .timeout(ApiConfig.uploadTimeout);
+      return _parseResponse(response);
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const ApiException(
+        0,
+        'Waktu unggah habis. Periksa koneksi lalu coba lagi.',
+      );
+    } on http.ClientException {
+      throw const ApiException(
+        0,
+        'Tidak dapat mengunggah berkas. Periksa alamat API, CORS, atau jaringan.',
+      );
+    } catch (_) {
+      throw const ApiException(
+        0,
+        'Terjadi gangguan saat mengunggah berkas. Coba lagi.',
+      );
+    }
+  }
+
+  String _errorMessageFromResponse(http.Response response) {
+    final code = response.statusCode;
+    var message = 'Terjadi kesalahan pada server (HTTP $code).';
+    if (response.body.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          message = decoded['message']?.toString() ?? message;
+        }
+      } catch (_) {}
+    }
+    return message;
+  }
 }

@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'providers/auth_provider.dart';
-import 'screens/dashboard_admin_screen.dart';
+import 'screens/admin_shell_screen.dart';
 import 'screens/login_admin_screen.dart';
 import 'providers/dashboard_provider.dart';
+import 'providers/penghuni_provider.dart';
 import 'providers/unit_provider.dart';
 
 import 'core/app_theme.dart';
@@ -23,6 +24,7 @@ class KostaraAdminApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AuthProvider()..checkSession()),
         ChangeNotifierProvider(create: (_) => DashboardProvider()),
         ChangeNotifierProvider(create: (_) => UnitProvider()),
+        ChangeNotifierProvider(create: (_) => PenghuniProvider()),
       ],
       child: MaterialApp(
         title: 'Kostara Admin',
@@ -46,7 +48,7 @@ class _AuthGate extends StatelessWidget {
     }
 
     return auth.isLoggedIn
-        ? const DashboardAdminScreen()
+        ? const AdminShellScreen()
         : const LoginAdminScreen();
   }
 }
