@@ -4,12 +4,14 @@ import 'package:provider/provider.dart';
 import '../core/app_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/dashboard_provider.dart';
+import '../providers/penghuni_provider.dart';
 import '../widgets/kostara_bento_card.dart';
 import '../widgets/kostara_floating_navbar.dart';
 import '../widgets/kostara_header.dart';
 import '../widgets/kostara_pill_button.dart';
 import 'dashboard_admin_screen.dart';
 import 'unit/manajemen_unit_screen.dart';
+import 'penghuni/daftar_penghuni_screen.dart';
 
 class AdminShellScreen extends StatefulWidget {
   const AdminShellScreen({super.key});
@@ -23,6 +25,15 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
 
   int _currentIndex = 0;
   int _keuanganSectionIndex = 0; // 0: Tagihan & WA, 1: Arus Kas
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<PenghuniProvider>().fetchAll();
+    });
+  }
 
   void _handleNavTap(int index) {
     if (index == 4) {
@@ -202,8 +213,13 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final dash = context.watch<DashboardProvider>().dashboard;
-    final penghuniBadge = dash?.pembayaranMenungguKonfirmasi ?? 0;
+    final dashboard = context.watch<DashboardProvider>();
+    final dash = dashboard.dashboard;
+    final penghuni = context.watch<PenghuniProvider>();
+    final pendingBayar = penghuni.tagihanList.isNotEmpty
+        ? penghuni.pendingPembayaranCount
+        : (dashboard.dashboard?.pembayaranMenungguKonfirmasi ?? 0);
+    final penghuniBadge = penghuni.pendingVerifikasiCount + pendingBayar;
     final lainnyaBadge = dash?.komplainAktif ?? 0;
 
     return Scaffold(
@@ -223,14 +239,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                     _openModulePreview('Papan Pengumuman'),
               ),
               ManajemenUnitScreen(bottomInset: _navbarBottomSpace),
-              const _ModulePlaceholderView(
-                eyebrow: 'PENGHUNI & KONTRAK',
-                firstTitle: 'DATA',
-                secondTitle: 'PENGHUNI.',
-                icon: Icons.people_outline_rounded,
-                emptyTitle: 'Verifikasi, Pembayaran & PDF Pak RT',
-                emptyMessage: 'Fitur ini sedang disiapkan dan akan segera tersedia.',
-              ),
+              DaftarPenghuniScreen(bottomInset: _navbarBottomSpace),
               _KeuanganPlaceholderTab(
                 sectionIndex: _keuanganSectionIndex,
                 onSectionChanged: (index) {
