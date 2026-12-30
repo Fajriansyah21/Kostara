@@ -37,8 +37,14 @@ void main() {
       password: 'rahasia',
     );
 
-    expect(capturedRequest.url.toString(), 'http://localhost:8000/api/auth/login');
-    expect(capturedRequest.headers['content-type'], contains('application/json'));
+    expect(
+      capturedRequest.url.toString(),
+      'http://localhost:8000/api/auth/login',
+    );
+    expect(
+      capturedRequest.headers['content-type'],
+      contains('application/json'),
+    );
     expect(jsonDecode(capturedRequest.body), {
       'email': 'budi@example.com',
       'password': 'rahasia',
@@ -79,12 +85,88 @@ void main() {
     expect(user.name, 'Budi Terbaru');
   });
 
+  test(
+    'requestOtp sends the WhatsApp number and parses delivery state',
+    () async {
+      late http.Request capturedRequest;
+      final repository = ApiAuthRepository(
+        baseUrl: 'http://localhost:8000',
+        client: MockClient((request) async {
+          capturedRequest = request;
+          return http.Response(
+            jsonEncode({
+              'status': 'success',
+              'message': 'Kode OTP telah diproses ke WhatsApp Anda.',
+              'data': {
+                'no_hp': '6281234567890',
+                'expired_in_seconds': 300,
+                'mode': 'simulasi',
+                'otp_debug': '123456',
+              },
+            }),
+            200,
+          );
+        }),
+      );
+
+      final result = await repository.requestOtp(noHp: '081234567890');
+
+      expect(capturedRequest.url.path, '/api/auth/otp/request');
+      expect(jsonDecode(capturedRequest.body), {'no_hp': '081234567890'});
+      expect(result.phone, '6281234567890');
+      expect(result.expiredInSeconds, 300);
+      expect(result.otpDebug, '123456');
+    },
+  );
+
+  test('verifyOtp sends the code and parses the tenant session', () async {
+    late http.Request capturedRequest;
+    final repository = ApiAuthRepository(
+      baseUrl: 'http://localhost:8000',
+      client: MockClient((request) async {
+        capturedRequest = request;
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'data': {
+              'token': 'otp-token',
+              'token_type': 'Bearer',
+              'user': {
+                'id': 8,
+                'nama_lengkap': 'Dina Penyewa',
+                'no_hp': '6281234567890',
+                'role': 'penyewa',
+              },
+            },
+          }),
+          200,
+        );
+      }),
+    );
+
+    final session = await repository.verifyOtp(
+      noHp: '6281234567890',
+      code: '123456',
+    );
+
+    expect(capturedRequest.url.path, '/api/auth/otp/verify');
+    expect(jsonDecode(capturedRequest.body), {
+      'no_hp': '6281234567890',
+      'kode_otp': '123456',
+    });
+    expect(session.token, 'otp-token');
+    expect(session.user.name, 'Dina Penyewa');
+  });
+
   test('API errors expose the backend message', () async {
     final repository = ApiAuthRepository(
       baseUrl: 'http://localhost:8000',
       client: MockClient((_) async {
         return http.Response(
-          jsonEncode({'status': 'error', 'message': 'Email atau password salah.'}),
+          jsonEncode({
+            'status': 'error',
+            'message': 'Email atau password salah.',
+          }),
           401,
         );
       }),
@@ -95,7 +177,11 @@ void main() {
       throwsA(
         isA<ApiException>()
             .having((error) => error.statusCode, 'statusCode', 401)
-            .having((error) => error.message, 'message', 'Email atau password salah.'),
+            .having(
+              (error) => error.message,
+              'message',
+              'Email atau password salah.',
+            ),
       ),
     );
   });

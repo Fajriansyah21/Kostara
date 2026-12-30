@@ -6,6 +6,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
+import 'Verifikasi_Otp.dart';
+
 const String defaultApiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'http://10.0.2.2:8000',
@@ -121,6 +123,55 @@ class _LoginPageState extends State<LoginPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _requestOtp() async {
+    if (!_formKey.currentState!.validate()) return;
+    final phone = _emailController.text.trim();
+    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    final isPhone =
+        RegExp(r'^[+0-9\s().-]+$').hasMatch(phone) &&
+        digits.length >= 8 &&
+        digits.length <= 15;
+    if (!isPhone) {
+      setState(
+        () => _error =
+            'Masukkan nomor WhatsApp yang valid untuk menggunakan OTP.',
+      );
+      return;
+    }
+    final repository = widget.authRepository;
+    if (repository == null) {
+      setState(() => _error = 'Koneksi API belum dikonfigurasi.');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final otpRequest = await repository.requestOtp(
+        noHp: _emailController.text.trim(),
+      );
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => VerifikasiOtpPage(
+            phone: otpRequest.phone,
+            otpRequest: otpRequest,
+            authRepository: repository,
+            sessionStore: widget.sessionStore,
+          ),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Tidak dapat mengirim kode OTP.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -435,15 +486,16 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                                 const SizedBox(height: 12),
                                 OutlinedButton.icon(
-                                  onPressed: () => _showTenantInfo(
-                                    'Bantuan masuk',
-                                    'Jika Anda belum menerima kode WhatsApp atau mengalami kendala masuk, silakan hubungi pengelola kos.',
-                                  ),
+                                  onPressed: _loading ? null : _requestOtp,
                                   icon: const Icon(
                                     Icons.chat_bubble_outline_rounded,
                                     size: 18,
                                   ),
-                                  label: const Text('Bantuan via WhatsApp'),
+                                  label: Text(
+                                    _loading
+                                        ? 'Mengirim kode OTP...'
+                                        : 'Masuk dengan OTP WhatsApp',
+                                  ),
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: kostaraNavy,
                                     minimumSize: const Size.fromHeight(52),
@@ -757,8 +809,40 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+class OtpRequest {
+  const OtpRequest({
+    required this.phone,
+    required this.expiredInSeconds,
+    this.otpDebug,
+  });
+
+  final String phone;
+  final int expiredInSeconds;
+  final String? otpDebug;
+
+  factory OtpRequest.fromJson(Map<String, dynamic> body) {
+    final data = body['data'];
+    if (data is! Map) throw const ApiException('Respons OTP tidak valid.');
+    final json = Map<String, dynamic>.from(data);
+    if (json['no_hp'] is! String) {
+      throw const ApiException('Respons OTP tidak valid.');
+    }
+    return OtpRequest(
+      phone: json['no_hp'] as String,
+      expiredInSeconds: json['expired_in_seconds'] is int
+          ? json['expired_in_seconds'] as int
+          : 300,
+      otpDebug: json['otp_debug'] as String?,
+    );
+  }
+}
+
 abstract class AuthRepository {
   Future<AuthSession> login({required String email, required String password});
+
+  Future<OtpRequest> requestOtp({required String noHp});
+
+  Future<AuthSession> verifyOtp({required String noHp, required String code});
 
   Future<AuthUser> profile(String token);
 
@@ -785,6 +869,35 @@ class ApiAuthRepository implements AuthRepository {
         'Content-Type': 'application/json',
       },
       body: jsonEncode({'email': email.trim(), 'password': password}),
+    );
+    return AuthSession.fromLogin(_decodeResponse(response));
+  }
+
+  @override
+  Future<OtpRequest> requestOtp({required String noHp}) async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/api/auth/otp/request'),
+      headers: const {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'no_hp': noHp.trim()}),
+    );
+    return OtpRequest.fromJson(_decodeResponse(response));
+  }
+
+  @override
+  Future<AuthSession> verifyOtp({
+    required String noHp,
+    required String code,
+  }) async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/api/auth/otp/verify'),
+      headers: const {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'no_hp': noHp.trim(), 'kode_otp': code}),
     );
     return AuthSession.fromLogin(_decodeResponse(response));
   }

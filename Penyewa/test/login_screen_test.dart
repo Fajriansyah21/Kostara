@@ -17,7 +17,7 @@ void main() {
     expect(find.text('Email atau Nomor WhatsApp'), findsOneWidget);
     expect(find.text('Kata Sandi'), findsOneWidget);
     expect(find.text('Lupa sandi?'), findsOneWidget);
-    expect(find.text('Bantuan via WhatsApp'), findsOneWidget);
+    expect(find.text('Masuk dengan OTP WhatsApp'), findsOneWidget);
     expect(find.text('Belum punya akun? '), findsOneWidget);
     expect(find.text('Daftar'), findsOneWidget);
     expect(
@@ -143,6 +143,74 @@ void main() {
     ]);
   });
 
+  testWidgets('OTP button requests a code and opens verification page', (
+    tester,
+  ) async {
+    final requests = <String>[];
+    final client = MockClient((request) async {
+      requests.add('${request.method} ${request.url.path}');
+      if (request.url.path == '/api/auth/otp/request') {
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'message': 'Kode OTP telah diproses ke WhatsApp Anda.',
+            'data': {
+              'no_hp': '6281234567890',
+              'expired_in_seconds': 300,
+              'mode': 'whatsapp',
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
+    await tester.pumpWidget(
+      KostaraPenyewaApp(
+        authRepository: ApiAuthRepository(
+          baseUrl: 'http://localhost:8000',
+          client: client,
+        ),
+        sessionStore: MemorySessionStore(),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextFormField).at(0), '081234567890');
+    await tester.enterText(find.byType(TextFormField).at(1), 'secret123');
+    final otpButton = find.widgetWithText(
+      OutlinedButton,
+      'Masuk dengan OTP WhatsApp',
+    );
+    await tester.ensureVisible(otpButton);
+    await tester.tap(otpButton);
+    await tester.pumpAndSettle();
+
+    expect(requests, ['POST /api/auth/otp/request']);
+    expect(find.text('Cek WhatsApp.'), findsOneWidget);
+    expect(find.text('Kode 6 digit dikirim ke 0812 3456 7890'), findsOneWidget);
+    expect(find.text('Kirim ulang kode dalam 60s'), findsOneWidget);
+    expect(find.byKey(const ValueKey('otp-input')), findsOneWidget);
+  });
+
+  testWidgets('OTP login validates password before requesting a code', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const KostaraPenyewaApp());
+
+    await tester.enterText(find.byType(TextFormField).at(0), '081234567890');
+    final otpButton = find.widgetWithText(
+      OutlinedButton,
+      'Masuk dengan OTP WhatsApp',
+    );
+    await tester.ensureVisible(otpButton);
+    await tester.tap(otpButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kata sandi wajib diisi.'), findsOneWidget);
+    expect(find.text('Cek WhatsApp.'), findsNothing);
+  });
+
   testWidgets('wrong credentials show backend error on LoginPage', (
     tester,
   ) async {
@@ -179,5 +247,27 @@ void main() {
     expect(find.text('Sandi salah!'), findsOneWidget);
     expect(find.text('Email atau password salah.'), findsNothing);
     expect(find.text('Email atau Nomor WhatsApp'), findsOneWidget);
+  });
+
+  testWidgets('OTP login validates WhatsApp and password before navigation', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const KostaraPenyewaApp());
+
+    await tester.enterText(find.byType(TextFormField).at(0), 'bukan-nomor');
+    await tester.enterText(find.byType(TextFormField).at(1), 'secret123');
+    final otpButton = find.widgetWithText(
+      OutlinedButton,
+      'Masuk dengan OTP WhatsApp',
+    );
+    await tester.ensureVisible(otpButton);
+    await tester.tap(otpButton);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Masukkan email atau nomor WhatsApp yang valid.'),
+      findsOneWidget,
+    );
+    expect(find.text('Verifikasi OTP'), findsNothing);
   });
 }
