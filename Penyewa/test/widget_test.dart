@@ -1,30 +1,35 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kostara_penyewa/Aplikasi/Login.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:kostara_penyewa/main.dart';
-
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('app starts without the Flutter debug banner', (tester) async {
+    await tester.pumpWidget(const KostaraPenyewaApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('DEBUG'), findsNothing);
+    expect(find.text('KOSTARA'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  testWidgets('login form keeps equal horizontal screen margins', (
+    tester,
+  ) async {
+    for (final width in [320.0, 390.0, 768.0, 1200.0]) {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+      await tester.pumpWidget(const KostaraPenyewaApp());
+
+      final contentRect = tester.getRect(
+        find.byKey(const ValueKey('login-content')),
+      );
+      final leftMargin = contentRect.left;
+      final rightMargin = width - contentRect.right;
+
+      expect(leftMargin, greaterThanOrEqualTo(16));
+      expect(rightMargin, greaterThanOrEqualTo(16));
+      expect((leftMargin - rightMargin).abs(), lessThan(1));
+    }
   });
 }
