@@ -1,12 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'Aplikasi/Login.dart';
+import 'core/app.dart';
 
 void main() {
-  runApp(
-    KostaraPenyewaApp(
-      authRepository: ApiAuthRepository(),
-      sessionStore: SecureSessionStore(),
-    ),
-  );
+  runApp(const KostaraPenyewaApp());
 }
