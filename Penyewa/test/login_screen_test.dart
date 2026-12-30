@@ -7,22 +7,22 @@ import 'package:kostara_penyewa/Aplikasi/Login.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('login screen matches the reference content', (tester) async {
+  testWidgets('login screen presents a clear tenant form', (tester) async {
     await tester.pumpWidget(const KostaraPenyewaApp());
 
     expect(find.text('KOSTARA'), findsOneWidget);
-    expect(find.text('PENGHUNI'), findsOneWidget);
-    expect(find.text('HUNIAN\nTENANG.'), findsOneWidget);
-    expect(find.text('Tanpa Survei'), findsOneWidget);
-    expect(find.text('Sewa Praktis'), findsOneWidget);
-    expect(find.text('Masuk'), findsNWidgets(2));
-    expect(find.text('Daftar'), findsOneWidget);
+    expect(find.text('PENYEWA'), findsOneWidget);
+    expect(find.text('Selamat datang,\nPenyewa Kostara'), findsOneWidget);
+    expect(find.text('Masuk ke akun Anda'), findsOneWidget);
     expect(find.text('Email atau Nomor WhatsApp'), findsOneWidget);
+    expect(find.text('Kata Sandi'), findsOneWidget);
     expect(find.text('Lupa sandi?'), findsOneWidget);
-    expect(find.text('Masuk dengan OTP WhatsApp'), findsOneWidget);
+    expect(find.text('Bantuan via WhatsApp'), findsOneWidget);
+    expect(find.text('Belum punya akun? '), findsOneWidget);
+    expect(find.text('Daftar'), findsOneWidget);
     expect(
       find.text(
-        'Dengan melanjutkan, Anda menyetujui Ketentuan\nLayanan Kostara.',
+        'Dengan melanjutkan, Anda menyetujui Ketentuan Layanan Kostara.',
       ),
       findsOneWidget,
     );
@@ -31,9 +31,12 @@ void main() {
       find.byType(TextField).at(1),
     );
     expect(emailField.controller!.text, isEmpty);
-    expect(emailField.decoration?.hintText, 'nadia.putri@gmail.com');
+    expect(emailField.decoration?.hintText, 'nama@email.com atau 08xx');
+    expect(emailField.decoration?.prefixIcon, isA<Icon>());
     expect(passwordField.controller!.text, isEmpty);
-    expect(passwordField.decoration?.hintText, isNull);
+    expect(passwordField.decoration?.hintText, 'Masukkan kata sandi');
+    expect(passwordField.decoration?.prefixIcon, isA<Icon>());
+    expect(passwordField.decoration?.suffixIcon, isA<IconButton>());
     expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
   });
 

@@ -107,6 +107,22 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
+  void _showTenantInfo(String title, String message) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Mengerti'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _submit() async {
     final repository = widget.authRepository;
     if (repository == null) {
@@ -164,9 +180,9 @@ class _LoginPageState extends State<LoginPage> {
             SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
                 horizontalPadding,
-                18,
-                horizontalPadding,
                 24,
+                horizontalPadding,
+                28,
               ),
               child: Center(
                 child: ConstrainedBox(
@@ -182,133 +198,106 @@ class _LoginPageState extends State<LoginPage> {
                           Row(
                             children: [
                               Container(
-                                width: 38,
-                                height: 38,
+                                width: 42,
+                                height: 42,
                                 alignment: Alignment.center,
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   color: kostaraNavy,
-                                  shape: BoxShape.circle,
+                                  borderRadius: BorderRadius.circular(14),
                                 ),
                                 child: const Text(
                                   'K',
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
-                                    fontSize: 18,
+                                    fontSize: 20,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 9),
+                              const SizedBox(width: 11),
                               const Text(
                                 'KOSTARA',
                                 style: TextStyle(
                                   color: kostaraNavy,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.6,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.1,
                                 ),
                               ),
                               const Spacer(),
                               const Text(
-                                'PENGHUNI',
+                                'PENYEWA',
                                 style: TextStyle(
                                   color: kostaraMuted,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.6,
+                                  letterSpacing: 1.4,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 42),
+                          const SizedBox(height: 38),
                           const Text(
-                            'HUNIAN\nTENANG.',
+                            'Selamat datang,\nPenyewa Kostara',
                             style: TextStyle(
                               color: kostaraNavy,
-                              fontSize: 40,
-                              height: 0.95,
-                              fontWeight: FontWeight.w900,
+                              fontSize: 30,
+                              height: 1.15,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.5,
                             ),
                           ),
-                          const SizedBox(height: 18),
-                          const Wrap(
-                            spacing: 8,
-                            children: [
-                              _InfoChip(
-                                'Tanpa Survei',
-                                backgroundColor: Color(0xFFEDE5D7),
-                              ),
-                              _InfoChip(
-                                'Sewa Praktis',
-                                backgroundColor: Color(0xFFE9EEF0),
-                              ),
-                            ],
+                          const SizedBox(height: 10),
+                          const Text(
+                            'Masuk untuk melihat informasi hunian dan mengelola kebutuhan kos Anda.',
+                            style: TextStyle(
+                              color: Color(0xFF687583),
+                              fontSize: 14,
+                              height: 1.5,
+                            ),
                           ),
-                          const SizedBox(height: 22),
+                          const SizedBox(height: 28),
                           Container(
                             width: double.infinity,
-                            padding: const EdgeInsets.all(16),
+                            padding: const EdgeInsets.all(22),
                             decoration: BoxDecoration(
                               color: kostaraCard,
                               borderRadius: BorderRadius.circular(24),
                               border: Border.all(color: kostaraLine),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x120D2438),
+                                  blurRadius: 22,
+                                  offset: Offset(0, 8),
+                                ),
+                              ],
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF5F1EA),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(color: kostaraLine),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 11,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: kostaraNavy,
-                                            borderRadius: BorderRadius.circular(
-                                              10,
-                                            ),
-                                          ),
-                                          child: const Text(
-                                            'Masuk',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const Expanded(
-                                        child: Padding(
-                                          padding: EdgeInsets.symmetric(
-                                            vertical: 11,
-                                          ),
-                                          child: Text(
-                                            'Daftar',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              color: kostaraNavy,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                const Text(
+                                  'Masuk ke akun Anda',
+                                  style: TextStyle(
+                                    color: kostaraNavy,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
-                                const SizedBox(height: 20),
+                                const SizedBox(height: 5),
+                                const Text(
+                                  'Gunakan email atau nomor WhatsApp terdaftar.',
+                                  style: TextStyle(
+                                    color: kostaraMuted,
+                                    fontSize: 13,
+                                    height: 1.4,
+                                  ),
+                                ),
+                                const SizedBox(height: 23),
                                 const Text(
                                   'Email atau Nomor WhatsApp',
                                   style: TextStyle(
                                     color: kostaraNavy,
-                                    fontSize: 12,
+                                    fontSize: 13,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -317,27 +306,35 @@ class _LoginPageState extends State<LoginPage> {
                                   controller: _emailController,
                                   keyboardType: TextInputType.emailAddress,
                                   textInputAction: TextInputAction.next,
+                                  autocorrect: false,
                                   decoration: const InputDecoration(
-                                    hintText: 'nadia.putri@gmail.com',
-                                    labelText: null,
+                                    hintText: 'nama@email.com atau 08xx',
+                                    prefixIcon: Icon(
+                                      Icons.alternate_email_rounded,
+                                      size: 20,
+                                    ),
                                   ),
                                   validator: (value) {
-                                    final email = value?.trim() ?? '';
-                                    if (email.isEmpty || !email.contains('@')) {
+                                    final contact = value?.trim() ?? '';
+                                    final isEmail = RegExp(
+                                      r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                                    ).hasMatch(contact);
+                                    final digits = contact.replaceAll(
+                                      RegExp(r'[^0-9]'),
+                                      '',
+                                    );
+                                    final isPhone =
+                                        RegExp(r'^[+0-9\s().-]+$')
+                                            .hasMatch(contact) &&
+                                        digits.length >= 8 &&
+                                        digits.length <= 15;
+                                    if (!isEmail && !isPhone) {
                                       return 'Masukkan email atau nomor WhatsApp yang valid.';
                                     }
                                     return null;
                                   },
                                 ),
-                                const SizedBox(height: 7),
-                                const Text(
-                                  'Nomor HP akan menerima kode OTP via WhatsApp',
-                                  style: TextStyle(
-                                    color: kostaraMuted,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                                const SizedBox(height: 17),
+                                const SizedBox(height: 22),
                                 Row(
                                   children: [
                                     const Expanded(
@@ -345,25 +342,28 @@ class _LoginPageState extends State<LoginPage> {
                                         'Kata Sandi',
                                         style: TextStyle(
                                           color: kostaraNavy,
-                                          fontSize: 12,
+                                          fontSize: 13,
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                     ),
                                     TextButton(
                                       key: const ValueKey('forgot-password'),
-                                      onPressed: () {},
+                                      onPressed: () => _showTenantInfo(
+                                        'Lupa kata sandi?',
+                                        'Hubungi pengelola kos untuk membantu memulihkan akses akun Anda.',
+                                      ),
                                       style: TextButton.styleFrom(
                                         padding: EdgeInsets.zero,
-                                        minimumSize: Size.zero,
+                                        minimumSize: const Size(44, 44),
                                         tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
+                                            MaterialTapTargetSize.padded,
                                       ),
                                       child: const Text('Lupa sandi?'),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 4),
                                 TextFormField(
                                   key: const ValueKey('password-field'),
                                   controller: _passwordController,
@@ -371,6 +371,11 @@ class _LoginPageState extends State<LoginPage> {
                                   textInputAction: TextInputAction.done,
                                   onFieldSubmitted: (_) => _submit(),
                                   decoration: InputDecoration(
+                                    hintText: 'Masukkan kata sandi',
+                                    prefixIcon: const Icon(
+                                      Icons.lock_outline_rounded,
+                                      size: 20,
+                                    ),
                                     suffixIcon: IconButton(
                                       tooltip: _obscurePassword
                                           ? 'Tampilkan kata sandi'
@@ -394,13 +399,16 @@ class _LoginPageState extends State<LoginPage> {
                                   },
                                 ),
                                 if (_error != null) ...[
-                                  const SizedBox(height: 12),
+                                  const SizedBox(height: 14),
                                   Text(
                                     _error!,
-                                    style: const TextStyle(color: kostaraError),
+                                    style: const TextStyle(
+                                      color: kostaraError,
+                                      fontSize: 13,
+                                    ),
                                   ),
                                 ],
-                                const SizedBox(height: 17),
+                                const SizedBox(height: 22),
                                 FilledButton(
                                   onPressed: _loading ? null : _submit,
                                   child: _loading
@@ -425,19 +433,20 @@ class _LoginPageState extends State<LoginPage> {
                                           ],
                                         ),
                                 ),
-                                const SizedBox(height: 10),
+                                const SizedBox(height: 12),
                                 OutlinedButton.icon(
-                                  onPressed: () {},
+                                  onPressed: () => _showTenantInfo(
+                                    'Bantuan masuk',
+                                    'Jika Anda belum menerima kode WhatsApp atau mengalami kendala masuk, silakan hubungi pengelola kos.',
+                                  ),
                                   icon: const Icon(
-                                    Icons.chat_bubble_outline,
+                                    Icons.chat_bubble_outline_rounded,
                                     size: 18,
                                   ),
-                                  label: const Text(
-                                    'Masuk dengan OTP WhatsApp',
-                                  ),
+                                  label: const Text('Bantuan via WhatsApp'),
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: kostaraNavy,
-                                    minimumSize: const Size.fromHeight(50),
+                                    minimumSize: const Size.fromHeight(52),
                                     side: const BorderSide(color: kostaraLine),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(16),
@@ -450,14 +459,44 @@ class _LoginPageState extends State<LoginPage> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 34),
+                          const SizedBox(height: 18),
+                          Center(
+                            child: Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                const Text(
+                                  'Belum punya akun? ',
+                                  style: TextStyle(
+                                    color: Color(0xFF687583),
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => _showTenantInfo(
+                                    'Daftar sebagai penyewa',
+                                    'Untuk membuat akun penyewa, hubungi pengelola kos dan minta tautan atau undangan pendaftaran Kostara.',
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    minimumSize: const Size(44, 44),
+                                  ),
+                                  child: const Text('Daftar'),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
                           const Center(
                             child: Text(
-                              'Dengan melanjutkan, Anda menyetujui Ketentuan\nLayanan Kostara.',
+                              'Dengan melanjutkan, Anda menyetujui Ketentuan Layanan Kostara.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: kostaraMuted,
                                 fontSize: 11,
+                                height: 1.5,
                               ),
                             ),
                           ),
@@ -469,34 +508,6 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  const _InfoChip(this.label, {required this.backgroundColor});
-
-  final String label;
-  final Color backgroundColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: kostaraLine),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: kostaraNavy,
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.8,
         ),
       ),
     );
