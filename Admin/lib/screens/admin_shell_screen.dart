@@ -5,6 +5,7 @@ import '../core/app_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/keuangan_provider.dart';
+import '../providers/komplain_pengumuman_provider.dart';
 import '../providers/penghuni_provider.dart';
 import '../widgets/kostara_bento_card.dart';
 import '../widgets/kostara_floating_navbar.dart';
@@ -13,6 +14,8 @@ import 'dashboard_admin_screen.dart';
 import 'unit/manajemen_unit_screen.dart';
 import 'penghuni/daftar_penghuni_screen.dart';
 import 'keuangan/keuangan_screen.dart';
+import 'komplain/manajemen_komplain_screen.dart';
+import 'pengumuman/kelola_pengumuman_screen.dart';
 
 class AdminShellScreen extends StatefulWidget {
   const AdminShellScreen({super.key});
@@ -38,7 +41,12 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
 
   void _handleNavTap(int index) {
     if (index == 4) {
-      _showLainnyaSheet();
+      final komplainPengumuman = context.read<KomplainPengumumanProvider>();
+      final dashboard = context.read<DashboardProvider>().dashboard;
+      final komplainAktif = komplainPengumuman.komplainList.isNotEmpty
+          ? komplainPengumuman.jumlahKomplainAktif
+          : (dashboard?.komplainAktif ?? 0);
+      _showLainnyaSheet(komplainAktif: komplainAktif);
       return;
     }
     setState(() {
@@ -52,11 +60,16 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
     });
   }
 
-  void _openModulePreview(String title) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$title segera hadir.'),
-      ),
+
+  void _openKomplain() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ManajemenKomplainScreen()),
+    );
+  }
+
+  void _openPengumuman() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const KelolaPengumumanScreen()),
     );
   }
 
@@ -94,10 +107,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
     await context.read<AuthProvider>().logout();
   }
 
-  void _showLainnyaSheet() {
-    final dash = context.read<DashboardProvider>().dashboard;
-    final komplainAktif = dash?.komplainAktif ?? 0;
-
+  void _showLainnyaSheet({required int komplainAktif}) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: KostaraColors.warmIvory,
@@ -173,7 +183,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                           badgeCount: komplainAktif,
                           onTap: () {
                             Navigator.of(sheetContext).pop();
-                            _openModulePreview('Manajemen Komplain');
+                            _openKomplain();
                           },
                         ),
                       ),
@@ -186,7 +196,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                           tone: BentoTone.warm,
                           onTap: () {
                             Navigator.of(sheetContext).pop();
-                            _openModulePreview('Papan Pengumuman');
+                            _openPengumuman();
                           },
                         ),
                       ),
@@ -215,12 +225,15 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
   Widget build(BuildContext context) {
     final dashboard = context.watch<DashboardProvider>();
     final dash = dashboard.dashboard;
+    final komplainPengumuman = context.watch<KomplainPengumumanProvider>();
     final penghuni = context.watch<PenghuniProvider>();
     final pendingBayar = penghuni.tagihanList.isNotEmpty
         ? penghuni.pendingPembayaranCount
         : (dashboard.dashboard?.pembayaranMenungguKonfirmasi ?? 0);
     final penghuniBadge = penghuni.pendingVerifikasiCount + pendingBayar;
-    final lainnyaBadge = dash?.komplainAktif ?? 0;
+    final lainnyaBadge = komplainPengumuman.komplainList.isNotEmpty
+        ? komplainPengumuman.jumlahKomplainAktif
+        : (dash?.komplainAktif ?? 0);
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -234,9 +247,9 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 onNavigateTab: _handleNavTap,
                 onOpenKeuangan: _openKeuangan,
                 onOpenKomplain: () =>
-                    _openModulePreview('Manajemen Komplain'),
+                    _openKomplain(),
                 onOpenPengumuman: () =>
-                    _openModulePreview('Papan Pengumuman'),
+                    _openPengumuman(),
               ),
               ManajemenUnitScreen(bottomInset: _navbarBottomSpace),
               DaftarPenghuniScreen(bottomInset: _navbarBottomSpace),
