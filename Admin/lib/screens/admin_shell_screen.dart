@@ -4,14 +4,15 @@ import 'package:provider/provider.dart';
 import '../core/app_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/dashboard_provider.dart';
+import '../providers/keuangan_provider.dart';
 import '../providers/penghuni_provider.dart';
 import '../widgets/kostara_bento_card.dart';
 import '../widgets/kostara_floating_navbar.dart';
-import '../widgets/kostara_header.dart';
 import '../widgets/kostara_pill_button.dart';
 import 'dashboard_admin_screen.dart';
 import 'unit/manajemen_unit_screen.dart';
 import 'penghuni/daftar_penghuni_screen.dart';
+import 'keuangan/keuangan_screen.dart';
 
 class AdminShellScreen extends StatefulWidget {
   const AdminShellScreen({super.key});
@@ -24,7 +25,6 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
   static const double _navbarBottomSpace = 108;
 
   int _currentIndex = 0;
-  int _keuanganSectionIndex = 0; // 0: Tagihan & WA, 1: Arus Kas
 
   @override
   void initState() {
@@ -32,6 +32,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<PenghuniProvider>().fetchAll();
+      context.read<KeuanganProvider>().fetchKeuangan();
     });
   }
 
@@ -47,7 +48,6 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
 
   void _openKeuangan(int sectionIndex) {
     setState(() {
-      _keuanganSectionIndex = sectionIndex;
       _currentIndex = 3;
     });
   }
@@ -240,14 +240,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
               ),
               ManajemenUnitScreen(bottomInset: _navbarBottomSpace),
               DaftarPenghuniScreen(bottomInset: _navbarBottomSpace),
-              _KeuanganPlaceholderTab(
-                sectionIndex: _keuanganSectionIndex,
-                onSectionChanged: (index) {
-                  setState(() {
-                    _keuanganSectionIndex = index;
-                  });
-                },
-              ),
+              KeuanganScreen(bottomInset: _navbarBottomSpace),
             ],
           ),
           Positioned(
@@ -358,155 +351,3 @@ class _SheetBentoTile extends StatelessWidget {
   }
 }
 
-class _KeuanganPlaceholderTab extends StatelessWidget {
-  final int sectionIndex;
-  final ValueChanged<int> onSectionChanged;
-
-  const _KeuanganPlaceholderTab({
-    required this.sectionIndex,
-    required this.onSectionChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isTagihan = sectionIndex == 0;
-
-    return _ModulePlaceholderView(
-      eyebrow: isTagihan ? 'TAGIHAN BULANAN' : 'ARUS KAS',
-      firstTitle: 'PUSAT',
-      secondTitle: 'KEUANGAN.',
-      icon: isTagihan
-          ? Icons.receipt_long_outlined
-          : Icons.account_balance_wallet_outlined,
-      emptyTitle: isTagihan ? 'Tagihan Sampah & Pengingat WA' : 'Arus Kas',
-      emptyMessage: isTagihan
-          ? 'Fitur ini sedang disiapkan dan akan segera tersedia.'
-          : 'Fitur ini sedang disiapkan dan akan segera tersedia.',
-      headerExtra: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: KostaraColors.surfaceMuted,
-          borderRadius: BorderRadius.circular(KostaraRadius.full),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: _SegmentPill(
-                label: 'Tagihan & WA',
-                selected: isTagihan,
-                onTap: () => onSectionChanged(0),
-              ),
-            ),
-            Expanded(
-              child: _SegmentPill(
-                label: 'Arus Kas',
-                selected: !isTagihan,
-                onTap: () => onSectionChanged(1),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SegmentPill extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _SegmentPill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(KostaraRadius.full),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-          decoration: BoxDecoration(
-            color: selected ? KostaraColors.deepOcean : Colors.transparent,
-            borderRadius: BorderRadius.circular(KostaraRadius.full),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: selected
-                  ? KostaraColors.warmIvory
-                  : KostaraColors.onSurfaceDeep,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ModulePlaceholderView extends StatelessWidget {
-  final String eyebrow;
-  final String firstTitle;
-  final String secondTitle;
-  final IconData icon;
-  final String emptyTitle;
-  final String emptyMessage;
-  final Widget? headerExtra;
-
-  const _ModulePlaceholderView({
-    required this.eyebrow,
-    required this.firstTitle,
-    required this.secondTitle,
-    required this.icon,
-    required this.emptyTitle,
-    required this.emptyMessage,
-    this.headerExtra,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: KostaraHeaderBackdrop(
-        washHeight: 280,
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              KostaraSpacing.page,
-              KostaraSpacing.lg,
-              KostaraSpacing.page,
-              108,
-            ),
-            children: [
-              KostaraTwoToneTitle(
-                eyebrow: eyebrow,
-                firstText: firstTitle,
-                secondText: secondTitle,
-                fontSize: 30,
-              ),
-              if (headerExtra != null) ...[
-                const SizedBox(height: KostaraSpacing.lg),
-                headerExtra!,
-              ],
-              const SizedBox(height: KostaraSpacing.lg),
-              KostaraStateView.empty(
-                icon: icon,
-                title: emptyTitle,
-                message: emptyMessage,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}

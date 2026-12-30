@@ -13,8 +13,9 @@ typedef StringMap = Map<String, String>;
 class ApiException implements Exception {
   final int statusCode;
   final String message;
+  final JsonMap? payload;
 
-  const ApiException(this.statusCode, this.message);
+  const ApiException(this.statusCode, this.message, {this.payload});
 
   @override
   String toString() => message;
@@ -72,10 +73,12 @@ class ApiService {
     }
 
     var message = 'Terjadi kesalahan pada server (HTTP $code).';
+    JsonMap? payload;
     if (response.body.isNotEmpty) {
       try {
         final decoded = jsonDecode(response.body);
         if (decoded is Map<String, dynamic>) {
+          payload = decoded;
           message = decoded['message']?.toString() ?? message;
           final errors = decoded['errors'];
           if (errors is Map && errors.values.isNotEmpty) {
@@ -87,7 +90,7 @@ class ApiService {
         }
       } catch (_) {}
     }
-    throw ApiException(code, message);
+    throw ApiException(code, message, payload: payload);
   }
 
   Future<JsonMap> _send(Future<http.Response> Function() request) async {

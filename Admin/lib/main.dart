@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'providers/auth_provider.dart';
-import 'screens/admin_shell_screen.dart';
-import 'screens/login_admin_screen.dart';
 import 'providers/dashboard_provider.dart';
+import 'providers/keuangan_provider.dart';
 import 'providers/penghuni_provider.dart';
 import 'providers/unit_provider.dart';
+import 'screens/admin_shell_screen.dart';
+import 'screens/login_admin_screen.dart';
+import 'services/admin_service.dart';
 
 import 'core/app_theme.dart';
 
@@ -25,6 +27,9 @@ class KostaraAdminApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => DashboardProvider()),
         ChangeNotifierProvider(create: (_) => UnitProvider()),
         ChangeNotifierProvider(create: (_) => PenghuniProvider()),
+        ChangeNotifierProvider(
+          create: (_) => KeuanganProvider(service: AdminService()),
+        ),
       ],
       child: MaterialApp(
         title: 'Kostara Admin',
