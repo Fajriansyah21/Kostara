@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/dashboard_provider.dart';
 import 'providers/keuangan_provider.dart';
+import 'providers/komplain_pengumuman_provider.dart';
 import 'providers/penghuni_provider.dart';
 import 'providers/unit_provider.dart';
 import 'screens/admin_shell_screen.dart';
@@ -29,6 +30,9 @@ class KostaraAdminApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => PenghuniProvider()),
         ChangeNotifierProvider(
           create: (_) => KeuanganProvider(service: AdminService()),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => KomplainPengumumanProvider(service: AdminService()),
         ),
       ],
       child: MaterialApp(

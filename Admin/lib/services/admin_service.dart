@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../models/komplain_model.dart';
+import '../models/pengumuman_model.dart';
 import '../models/transaksi_keuangan_model.dart';
 import 'api_service.dart';
 
@@ -123,5 +125,71 @@ class AdminService {
       }
       rethrow;
     }
+  }
+
+  Future<List<KomplainModel>> getKomplain({String? status}) async {
+    final cleanedStatus = status?.trim();
+    final res = await _api.get(
+      '/admin/komplain',
+      query: cleanedStatus == null || cleanedStatus.isEmpty
+          ? null
+          : {'status': cleanedStatus},
+    );
+    final data = res['data'];
+    if (data is! List) return const [];
+    return data
+        .whereType<Map>()
+        .map((item) => KomplainModel.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  Future<KomplainModel> updateStatusKomplain(
+    int id, {
+    required String status,
+    String? catatanAdmin,
+  }) async {
+    final catatan = catatanAdmin?.trim();
+    final res = await _api.put('/admin/komplain/$id/status', {
+      'status': status,
+      if (catatan != null && catatan.isNotEmpty) 'catatan_admin': catatan,
+    });
+    return KomplainModel.fromJson(res['data'] as Map<String, dynamic>);
+  }
+
+  Future<List<PengumumanModel>> getPengumuman() async {
+    final res = await _api.get('/pengumuman');
+    final data = res['data'];
+    if (data is! List) return const [];
+    return data
+        .whereType<Map>()
+        .map((item) => PengumumanModel.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  Future<PengumumanModel> createPengumuman({
+    required String judul,
+    required String isi,
+  }) async {
+    final res = await _api.post('/admin/pengumuman', {
+      'judul': judul.trim(),
+      'isi': isi.trim(),
+    });
+    return PengumumanModel.fromJson(res['data'] as Map<String, dynamic>);
+  }
+
+  Future<PengumumanModel> updatePengumuman(
+    int id, {
+    required String judul,
+    required String isi,
+  }) async {
+    final res = await _api.put('/admin/pengumuman/$id', {
+      'judul': judul.trim(),
+      'isi': isi.trim(),
+    });
+    return PengumumanModel.fromJson(res['data'] as Map<String, dynamic>);
+  }
+
+  Future<void> deletePengumuman(int id) async {
+    await _api.delete('/admin/pengumuman/$id');
   }
 }
