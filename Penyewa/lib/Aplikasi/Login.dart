@@ -34,6 +34,7 @@ class KostaraPenyewaApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Kostara Penyewa',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: kostaraCream,
@@ -74,21 +75,15 @@ class KostaraPenyewaApp extends StatelessWidget {
           ),
         ),
       ),
-      home: home ??
-          LoginPage(
-            authRepository: authRepository,
-            sessionStore: sessionStore,
-          ),
+      home:
+          home ??
+          LoginPage(authRepository: authRepository, sessionStore: sessionStore),
     );
   }
 }
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({
-    super.key,
-    this.authRepository,
-    this.sessionStore,
-  });
+  const LoginPage({super.key, this.authRepository, this.sessionStore});
 
   final AuthRepository? authRepository;
   final SessionStore? sessionStore;
@@ -143,7 +138,9 @@ class _LoginPageState extends State<LoginPage> {
       );
     } on ApiException catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.message);
+      setState(() {
+        _error = error.statusCode == 401 ? 'Sandi salah!' : error.message;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Tidak dapat terhubung ke server.');
@@ -154,6 +151,10 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPadding = (MediaQuery.sizeOf(context).width * 0.055).clamp(
+      16.0,
+      32.0,
+    );
     return Scaffold(
       body: SafeArea(
         child: Stack(
@@ -161,174 +162,309 @@ class _LoginPageState extends State<LoginPage> {
             const Positioned(top: -90, right: -70, child: _Arc(size: 210)),
             const Positioned(top: -50, right: -30, child: _Arc(size: 145)),
             SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          alignment: Alignment.center,
-                          decoration: const BoxDecoration(
-                            color: kostaraNavy,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Text(
-                            'K',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 9),
-                        const Text(
-                          'KOSTARA',
-                          style: TextStyle(
-                            color: kostaraNavy,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
-                        const Spacer(),
-                        const Text(
-                          'PENGHUNI',
-                          style: TextStyle(
-                            color: kostaraMuted,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.6,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 42),
-                    const Text(
-                      'HUNIAN\nTENANG.',
-                      style: TextStyle(
-                        color: kostaraNavy,
-                        fontSize: 40,
-                        height: 0.95,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    const Wrap(
-                      spacing: 8,
-                      children: [
-                        _InfoChip('MASUK'),
-                        _InfoChip('AKUN PENGHUNI'),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: kostaraCard,
-                        borderRadius: BorderRadius.circular(24),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x12000000),
-                            blurRadius: 24,
-                            offset: Offset(0, 10),
-                          ),
-                        ],
-                      ),
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                18,
+                horizontalPadding,
+                24,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: SizedBox(
+                    key: const ValueKey('login-content'),
+                    width: double.infinity,
+                    child: Form(
+                      key: _formKey,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Masuk ke hunianmu',
-                            style: TextStyle(
-                              color: kostaraNavy,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          TextFormField(
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'Email',
-                            ),
-                            validator: (value) {
-                              final email = value?.trim() ?? '';
-                              if (email.isEmpty || !email.contains('@')) {
-                                return 'Masukkan email yang valid.';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _passwordController,
-                            obscureText: _obscurePassword,
-                            textInputAction: TextInputAction.done,
-                            onFieldSubmitted: (_) => _submit(),
-                            decoration: InputDecoration(
-                              labelText: 'Password',
-                              suffixIcon: IconButton(
-                                tooltip: _obscurePassword
-                                    ? 'Tampilkan password'
-                                    : 'Sembunyikan password',
-                                onPressed: () => setState(
-                                  () => _obscurePassword = !_obscurePassword,
+                          Row(
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                alignment: Alignment.center,
+                                decoration: const BoxDecoration(
+                                  color: kostaraNavy,
+                                  shape: BoxShape.circle,
                                 ),
-                                icon: Icon(
-                                  _obscurePassword
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
+                                child: const Text(
+                                  'K',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 18,
+                                  ),
                                 ),
                               ),
-                            ),
-                            validator: (value) {
-                              if ((value ?? '').isEmpty) {
-                                return 'Password wajib diisi.';
-                              }
-                              return null;
-                            },
+                              const SizedBox(width: 9),
+                              const Text(
+                                'KOSTARA',
+                                style: TextStyle(
+                                  color: kostaraNavy,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                              const Spacer(),
+                              const Text(
+                                'PENGHUNI',
+                                style: TextStyle(
+                                  color: kostaraMuted,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.6,
+                                ),
+                              ),
+                            ],
                           ),
-                          if (_error != null) ...[
-                            const SizedBox(height: 12),
-                            Text(
-                              _error!,
-                              style: const TextStyle(color: kostaraError),
+                          const SizedBox(height: 42),
+                          const Text(
+                            'HUNIAN\nTENANG.',
+                            style: TextStyle(
+                              color: kostaraNavy,
+                              fontSize: 40,
+                              height: 0.95,
+                              fontWeight: FontWeight.w900,
                             ),
-                          ],
+                          ),
                           const SizedBox(height: 18),
-                          FilledButton(
-                            onPressed: _loading ? null : _submit,
-                            child: _loading
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
+                          const Wrap(
+                            spacing: 8,
+                            children: [
+                              _InfoChip(
+                                'Tanpa Survei',
+                                backgroundColor: Color(0xFFEDE5D7),
+                              ),
+                              _InfoChip(
+                                'Sewa Praktis',
+                                backgroundColor: Color(0xFFE9EEF0),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 22),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: kostaraCard,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(color: kostaraLine),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF5F1EA),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: kostaraLine),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 11,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: kostaraNavy,
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'Masuk',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const Expanded(
+                                        child: Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            vertical: 11,
+                                          ),
+                                          child: Text(
+                                            'Daftar',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: kostaraNavy,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 20),
+                                const Text(
+                                  'Email atau Nomor WhatsApp',
+                                  style: TextStyle(
+                                    color: kostaraNavy,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                TextFormField(
+                                  controller: _emailController,
+                                  keyboardType: TextInputType.emailAddress,
+                                  textInputAction: TextInputAction.next,
+                                  decoration: const InputDecoration(
+                                    hintText: 'nadia.putri@gmail.com',
+                                    labelText: null,
+                                  ),
+                                  validator: (value) {
+                                    final email = value?.trim() ?? '';
+                                    if (email.isEmpty || !email.contains('@')) {
+                                      return 'Masukkan email atau nomor WhatsApp yang valid.';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: 7),
+                                const Text(
+                                  'Nomor HP akan menerima kode OTP via WhatsApp',
+                                  style: TextStyle(
+                                    color: kostaraMuted,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                                const SizedBox(height: 17),
+                                Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'Kata Sandi',
+                                        style: TextStyle(
+                                          color: kostaraNavy,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
                                     ),
-                                  )
-                                : const Text('Masuk'),
+                                    TextButton(
+                                      key: const ValueKey('forgot-password'),
+                                      onPressed: () {},
+                                      style: TextButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      child: const Text('Lupa sandi?'),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                TextFormField(
+                                  key: const ValueKey('password-field'),
+                                  controller: _passwordController,
+                                  obscureText: _obscurePassword,
+                                  textInputAction: TextInputAction.done,
+                                  onFieldSubmitted: (_) => _submit(),
+                                  decoration: InputDecoration(
+                                    suffixIcon: IconButton(
+                                      tooltip: _obscurePassword
+                                          ? 'Tampilkan kata sandi'
+                                          : 'Sembunyikan kata sandi',
+                                      onPressed: () => setState(
+                                        () => _obscurePassword =
+                                            !_obscurePassword,
+                                      ),
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                      ),
+                                    ),
+                                  ),
+                                  validator: (value) {
+                                    if ((value ?? '').isEmpty) {
+                                      return 'Kata sandi wajib diisi.';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                if (_error != null) ...[
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    _error!,
+                                    style: const TextStyle(color: kostaraError),
+                                  ),
+                                ],
+                                const SizedBox(height: 17),
+                                FilledButton(
+                                  onPressed: _loading ? null : _submit,
+                                  child: _loading
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Text('Masuk'),
+                                            SizedBox(width: 8),
+                                            Icon(
+                                              Icons.arrow_forward_rounded,
+                                              size: 18,
+                                            ),
+                                          ],
+                                        ),
+                                ),
+                                const SizedBox(height: 10),
+                                OutlinedButton.icon(
+                                  onPressed: () {},
+                                  icon: const Icon(
+                                    Icons.chat_bubble_outline,
+                                    size: 18,
+                                  ),
+                                  label: const Text(
+                                    'Masuk dengan OTP WhatsApp',
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: kostaraNavy,
+                                    minimumSize: const Size.fromHeight(50),
+                                    side: const BorderSide(color: kostaraLine),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 34),
+                          const Center(
+                            child: Text(
+                              'Dengan melanjutkan, Anda menyetujui Ketentuan\nLayanan Kostara.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: kostaraMuted,
+                                fontSize: 11,
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 28),
-                    const Center(
-                      child: Text(
-                        'Dengan masuk, kamu menyetujui ketentuan Kostara.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: kostaraMuted, fontSize: 12),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -340,16 +476,17 @@ class _LoginPageState extends State<LoginPage> {
 }
 
 class _InfoChip extends StatelessWidget {
-  const _InfoChip(this.label);
+  const _InfoChip(this.label, {required this.backgroundColor});
 
   final String label;
+  final Color backgroundColor;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: backgroundColor,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: kostaraLine),
       ),
@@ -580,7 +717,7 @@ class MemorySessionStore implements SessionStore {
 
 class SecureSessionStore implements SessionStore {
   SecureSessionStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   static const _tokenKey = 'kostara_access_token';
   static const _tokenTypeKey = 'kostara_token_type';
@@ -610,10 +747,7 @@ class ApiException implements Exception {
 }
 
 abstract class AuthRepository {
-  Future<AuthSession> login({
-    required String email,
-    required String password,
-  });
+  Future<AuthSession> login({required String email, required String password});
 
   Future<AuthUser> profile(String token);
 
@@ -621,11 +755,9 @@ abstract class AuthRepository {
 }
 
 class ApiAuthRepository implements AuthRepository {
-  ApiAuthRepository({
-    String? baseUrl,
-    http.Client? client,
-  })  : baseUrl = (baseUrl ?? defaultApiBaseUrl).replaceFirst(RegExp(r'/$'), ''),
-        _client = client ?? http.Client();
+  ApiAuthRepository({String? baseUrl, http.Client? client})
+    : baseUrl = (baseUrl ?? defaultApiBaseUrl).replaceFirst(RegExp(r'/$'), ''),
+      _client = client ?? http.Client();
 
   final String baseUrl;
   final http.Client _client;
@@ -637,7 +769,10 @@ class ApiAuthRepository implements AuthRepository {
   }) async {
     final response = await _client.post(
       Uri.parse('$baseUrl/api/auth/login'),
-      headers: const {'Accept': 'application/json', 'Content-Type': 'application/json'},
+      headers: const {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+      },
       body: jsonEncode({'email': email.trim(), 'password': password}),
     );
     return AuthSession.fromLogin(_decodeResponse(response));
@@ -667,10 +802,7 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   Map<String, String> _authHeaders(String token) {
-    return {
-      'Accept': 'application/json',
-      'Authorization': 'Bearer $token',
-    };
+    return {'Accept': 'application/json', 'Authorization': 'Bearer $token'};
   }
 
   Map<String, dynamic> _decodeResponse(http.Response response) {
