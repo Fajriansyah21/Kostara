@@ -1,9 +1,10 @@
 import '../core/format_helper.dart';
 import '../models/user_model.dart';
 
+// Model data verifikasi identitas penyewa sesuai tabel public.verifikasi_penyewa
 class VerifikasiModel {
   final int id;
-  final int userId;
+  final String userId;
   final String nik;
   final String pekerjaan;
   final String noWaDarurat;
@@ -38,14 +39,16 @@ class VerifikasiModel {
     this.user,
   });
 
+  // Mengurai respons Supabase/PostgREST menjadi VerifikasiModel (user_id berupa UUID String)
   factory VerifikasiModel.fromJson(Map<String, dynamic> json) {
     final fotoKtpPath = json['foto_ktp_path']?.toString() ?? '';
     final fotoKkPath = json['foto_kk_path']?.toString() ?? '';
     final fotoWajahPath = json['foto_wajah_path']?.toString() ?? '';
+    final userMap = _asJsonMap(json['users'] ?? json['user']);
 
     return VerifikasiModel(
       id: FormatHelper.toIntSafe(json['id']),
-      userId: FormatHelper.toIntSafe(json['user_id']),
+      userId: json['user_id']?.toString() ?? '',
       nik: json['nik']?.toString() ?? '',
       pekerjaan: json['pekerjaan']?.toString() ?? '',
       noWaDarurat: json['no_wa_darurat']?.toString() ?? '',
@@ -59,10 +62,15 @@ class VerifikasiModel {
       catatanRevisi: json['catatan_revisi']?.toString(),
       verifiedAt: _parseDateTime(json['verified_at']),
       createdAt: _parseDateTime(json['created_at']),
-      user: json['user'] != null
-          ? UserModel.fromJson(json['user'] as Map<String, dynamic>)
-          : null,
+      user: userMap != null ? UserModel.fromJson(userMap) : null,
     );
+  }
+
+  // Mengonversi objek relasi PostgREST menjadi Map<String, dynamic> secara aman
+  static Map<String, dynamic>? _asJsonMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return null;
   }
 
   static DateTime? _parseDateTime(dynamic value) {
@@ -70,24 +78,20 @@ class VerifikasiModel {
     return DateTime.tryParse(value.toString());
   }
 
-  static String _fileName(String path) {
-    return path.split('/').last;
-  }
-
-  String? _resolveUrl(String? raw, String path, String folder) {
-    if (raw != null && raw.isNotEmpty) return raw;
-    if (path.isNotEmpty) return '/api/files/private/$folder/${_fileName(path)}';
+  // Mengembalikan path bucket dokumen-privat (atau raw jika tersedia) tanpa URL Laravel lama
+  String? _resolvePath(String? raw, String path) {
+    if (raw != null && raw.trim().isNotEmpty) return raw.trim();
+    if (path.trim().isNotEmpty) return path.trim();
     return null;
   }
 
-  String? get fotoKtpUrl =>
-      _resolveUrl(fotoKtpUrlRaw, fotoKtpPath, 'ktp');
-  String? get fotoKkUrl => _resolveUrl(fotoKkUrlRaw, fotoKkPath, 'kk');
-  String? get fotoWajahUrl =>
-      _resolveUrl(fotoWajahUrlRaw, fotoWajahPath, 'wajah');
+  String? get fotoKtpUrl => _resolvePath(fotoKtpUrlRaw, fotoKtpPath);
+  String? get fotoKkUrl => _resolvePath(fotoKkUrlRaw, fotoKkPath);
+  String? get fotoWajahUrl => _resolvePath(fotoWajahUrlRaw, fotoWajahPath);
 
   bool get isMenunggu => statusVerifikasi == 'menunggu';
 
+  // Mengubah model kembali menjadi Map JSON untuk serialisasi
   Map<String, dynamic> toJson() {
     return {
       'id': id,

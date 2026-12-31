@@ -4,9 +4,10 @@ import 'unit_model.dart';
 import 'user_model.dart';
 import 'verifikasi_model.dart';
 
+// Model data kontrak sewa sesuai tabel public.kontrak_sewa di Supabase
 class KontrakModel {
   final int id;
-  final int userId;
+  final String userId;
   final int unitId;
   final String tanggalMulai;
   final String tanggalSelesai;
@@ -41,15 +42,19 @@ class KontrakModel {
     this.tagihan = const [],
   });
 
+  // Mengurai respons Supabase/PostgREST dengan fallback relasi lama dan parsing defensif verifikasi
   factory KontrakModel.fromJson(Map<String, dynamic> json) {
-    final userJson = _asJsonMap(json['user']);
-    final verifikasiJson = _asJsonMap(userJson?['verifikasi']);
-    final unitJson = _asJsonMap(json['unit']);
+    final userJson = _asJsonMap(json['users'] ?? json['user']);
+    // Relasi users.verifikasi_penyewa dari PostgREST bisa berupa Map atau List berisi 1 elemen
+    final verifikasiJson = _extractSingleMap(
+      userJson?['verifikasi_penyewa'] ?? userJson?['verifikasi'],
+    );
+    final unitJson = _asJsonMap(json['unit_kontrakan'] ?? json['unit']);
     final rawTagihan = json['tagihan'] as List<dynamic>? ?? const [];
 
     return KontrakModel(
       id: FormatHelper.toIntSafe(json['id']),
-      userId: FormatHelper.toIntSafe(json['user_id']),
+      userId: json['user_id']?.toString() ?? '',
       unitId: FormatHelper.toIntSafe(json['unit_id']),
       tanggalMulai: json['tanggal_mulai']?.toString() ?? '',
       tanggalSelesai: json['tanggal_selesai']?.toString() ?? '',
@@ -66,32 +71,46 @@ class KontrakModel {
           : VerifikasiModel.fromJson(verifikasiJson),
       unit: unitJson == null ? null : UnitModel.fromJson(unitJson),
       tagihan: rawTagihan
-          .map((item) => TagihanModel.fromJson(item as Map<String, dynamic>))
+          .whereType<Map>()
+          .map((item) => TagihanModel.fromJson(Map<String, dynamic>.from(item)))
           .toList(),
     );
   }
 
+  // Mengonversi nilai dinamis menjadi Map<String, dynamic>
   static Map<String, dynamic>? _asJsonMap(dynamic value) {
     if (value is Map<String, dynamic>) return value;
     if (value is Map) return Map<String, dynamic>.from(value);
     return null;
   }
 
-  static String _fileName(String path) => path.split('/').last;
-
-  String? get perjanjianUrl {
-    if (perjanjianUrlRaw != null && perjanjianUrlRaw!.isNotEmpty) {
-      return perjanjianUrlRaw;
+  // Mengambil satu Map baik dari objek langsung maupun elemen pertama List hasil join PostgREST
+  static Map<String, dynamic>? _extractSingleMap(dynamic value) {
+    if (value is List) {
+      if (value.isEmpty) return null;
+      return _asJsonMap(value.first);
     }
-    if (dokumenPerjanjianPath == null || dokumenPerjanjianPath!.isEmpty) {
-      return null;
-    }
-    return '/api/files/private/perjanjian/${_fileName(dokumenPerjanjianPath!)}';
+    return _asJsonMap(value);
   }
 
+  // Mengembalikan path dokumen perjanjian di bucket dokumen-privat
+  String? get perjanjianUrl {
+    if (perjanjianUrlRaw != null && perjanjianUrlRaw!.trim().isNotEmpty) {
+      return perjanjianUrlRaw!.trim();
+    }
+    if (dokumenPerjanjianPath == null ||
+        dokumenPerjanjianPath!.trim().isEmpty) {
+      return null;
+    }
+    return dokumenPerjanjianPath!.trim();
+  }
+
+  // Mengembalikan path bundel PDF Pak RT di bucket dokumen-privat
   String? get pdfRtUrl {
-    if (pdfRtUrlRaw != null && pdfRtUrlRaw!.isNotEmpty) return pdfRtUrlRaw;
-    if (pdfRtPath == null || pdfRtPath!.isEmpty) return null;
-    return '/api/files/private/pdf_rt/${_fileName(pdfRtPath!)}';
+    if (pdfRtUrlRaw != null && pdfRtUrlRaw!.trim().isNotEmpty) {
+      return pdfRtUrlRaw!.trim();
+    }
+    if (pdfRtPath == null || pdfRtPath!.trim().isEmpty) return null;
+    return pdfRtPath!.trim();
   }
 }

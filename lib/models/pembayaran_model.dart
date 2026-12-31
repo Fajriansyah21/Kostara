@@ -1,5 +1,6 @@
 import '../core/format_helper.dart';
 
+// Model data pembayaran sesuai tabel public.pembayaran di Supabase
 class PembayaranModel {
   final int id;
   final int tagihanId;
@@ -12,6 +13,7 @@ class PembayaranModel {
   final String? fileKuitansiPath;
   final String? kuitansiUrlRaw;
   final DateTime? tanggalBayar;
+  final String? confirmedBy;
   final DateTime? confirmedAt;
 
   const PembayaranModel({
@@ -26,9 +28,11 @@ class PembayaranModel {
     this.fileKuitansiPath,
     this.kuitansiUrlRaw,
     this.tanggalBayar,
+    this.confirmedBy,
     this.confirmedAt,
   });
 
+  // Mengurai respons Supabase/PostgREST menjadi PembayaranModel (confirmed_by berupa UUID String nullable)
   factory PembayaranModel.fromJson(Map<String, dynamic> json) {
     return PembayaranModel(
       id: FormatHelper.toIntSafe(json['id']),
@@ -42,6 +46,7 @@ class PembayaranModel {
       fileKuitansiPath: json['file_kuitansi_path']?.toString(),
       kuitansiUrlRaw: json['kuitansi_url']?.toString(),
       tanggalBayar: _parseDateTime(json['tanggal_bayar']),
+      confirmedBy: json['confirmed_by']?.toString(),
       confirmedAt: _parseDateTime(json['confirmed_at']),
     );
   }
@@ -49,24 +54,27 @@ class PembayaranModel {
   static DateTime? _parseDateTime(dynamic value) =>
       value == null ? null : DateTime.tryParse(value.toString());
 
-  static String _fileName(String path) => path.split('/').last;
-
+  // Mengembalikan path bukti transfer di bucket dokumen-privat tanpa URL Laravel lama
   String? get buktiTransferUrl {
-    if (buktiTransferUrlRaw != null && buktiTransferUrlRaw!.isNotEmpty) {
-      return buktiTransferUrlRaw;
+    if (buktiTransferUrlRaw != null && buktiTransferUrlRaw!.trim().isNotEmpty) {
+      return buktiTransferUrlRaw!.trim();
     }
-    if (buktiTransferPath.isEmpty) return null;
-    return '/api/files/private/bukti_bayar/${_fileName(buktiTransferPath)}';
+    if (buktiTransferPath.trim().isEmpty) return null;
+    return buktiTransferPath.trim();
   }
 
+  // Mengembalikan path file kuitansi di bucket dokumen-privat bila sudah tersedia
   String? get kuitansiUrl {
-    if (kuitansiUrlRaw != null && kuitansiUrlRaw!.isNotEmpty) {
-      return kuitansiUrlRaw;
+    if (kuitansiUrlRaw != null && kuitansiUrlRaw!.trim().isNotEmpty) {
+      return kuitansiUrlRaw!.trim();
     }
-    if (statusKonfirmasi == 'disetujui') return '/api/pembayaran/$id/kuitansi';
-    return null;
+    if (fileKuitansiPath == null || fileKuitansiPath!.trim().isEmpty) {
+      return null;
+    }
+    return fileKuitansiPath!.trim();
   }
 
+  // Mengubah model kembali menjadi Map JSON untuk serialisasi
   Map<String, dynamic> toJson() => {
     'id': id,
     'tagihan_id': tagihanId,
@@ -79,6 +87,7 @@ class PembayaranModel {
     'file_kuitansi_path': fileKuitansiPath,
     'kuitansi_url': kuitansiUrlRaw,
     'tanggal_bayar': tanggalBayar?.toIso8601String(),
+    'confirmed_by': confirmedBy,
     'confirmed_at': confirmedAt?.toIso8601String(),
   };
 }

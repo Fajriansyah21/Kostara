@@ -1,6 +1,7 @@
 import '../core/format_helper.dart';
 import '../models/pembayaran_model.dart';
 
+// Model data tagihan sewa dan sampah sesuai tabel public.tagihan di Supabase
 class TagihanModel {
   final int id;
   final int kontrakId;
@@ -36,45 +37,77 @@ class TagihanModel {
     required this.kodeUnit,
   });
 
+  // Mengurai respons Supabase/PostgREST dan menghitung agregat pembayaran jika belum dikirim server
   factory TagihanModel.fromJson(Map<String, dynamic> json) {
-    Map<String, dynamic>? kontrakJson;
-    if (json['kontrak'] is Map<String, dynamic>) {
-      kontrakJson = json['kontrak'] as Map<String, dynamic>;
-    }
-    final userJson = kontrakJson?['user'];
-    final unitJson = kontrakJson?['unit'];
+    final kontrakJson = _asJsonMap(json['kontrak_sewa'] ?? json['kontrak']);
+    final userJson = _asJsonMap(kontrakJson?['users'] ?? kontrakJson?['user']);
+    final unitJson = _asJsonMap(
+      kontrakJson?['unit_kontrakan'] ?? kontrakJson?['unit'],
+    );
+    final rawPembayaran =
+        (json['pembayaran'] ?? json['pembayarans']) as List<dynamic>? ??
+        const [];
+    final pembayaranList = rawPembayaran
+        .whereType<Map>()
+        .map((e) => PembayaranModel.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+
+    final nominal = FormatHelper.toDoubleSafe(json['nominal']);
+
+    // Menghitung total disetujui dan menunggu dari daftar pembayaran bersarang sebagai cadangan
+    final computedDibayar = pembayaranList
+        .where((p) => p.statusKonfirmasi == 'disetujui')
+        .fold<double>(0, (sum, p) => sum + p.nominalBayar);
+    final computedMenunggu = pembayaranList
+        .where((p) => p.statusKonfirmasi == 'menunggu')
+        .fold<double>(0, (sum, p) => sum + p.nominalBayar);
+
+    final totalDibayar = json['total_dibayar'] != null
+        ? FormatHelper.toDoubleSafe(json['total_dibayar'])
+        : computedDibayar;
+    final totalMenungguKonfirmasi = json['total_menunggu_konfirmasi'] != null
+        ? FormatHelper.toDoubleSafe(json['total_menunggu_konfirmasi'])
+        : computedMenunggu;
+    final calculatedSisa = nominal - totalDibayar;
+    final sisaPembayaran = json['sisa_pembayaran'] != null
+        ? FormatHelper.toDoubleSafe(json['sisa_pembayaran'])
+        : (calculatedSisa < 0 ? 0.0 : calculatedSisa);
 
     return TagihanModel(
       id: FormatHelper.toIntSafe(json['id']),
       kontrakId: FormatHelper.toIntSafe(json['kontrak_id']),
       jenisTagihan: json['jenis_tagihan']?.toString() ?? '',
       periode: json['periode']?.toString() ?? '',
-      nominal: FormatHelper.toDoubleSafe(json['nominal']),
+      nominal: nominal,
       jatuhTempo: _parseDateTime(json['jatuh_tempo']),
       statusTagihan: json['status_tagihan']?.toString() ?? '',
       reminderSentAt: _parseDateTime(json['reminder_sent_at']),
-      totalDibayar: FormatHelper.toDoubleSafe(json['total_dibayar']),
-      totalMenungguKonfirmasi:
-          FormatHelper.toDoubleSafe(json['total_menunggu_konfirmasi']),
-      sisaPembayaran: FormatHelper.toDoubleSafe(json['sisa_pembayaran']),
-      pembayaran: (json['pembayaran'] as List<dynamic>?)
-          ?.map((e) => PembayaranModel.fromJson(e as Map<String, dynamic>))
-          .toList() ?? [],
-      namaPenyewa: json['nama_penyewa']?.toString()
-          ?? (userJson is Map ? userJson['nama_lengkap']?.toString() : null)
-          ?? '',
-      noHpPenyewa: json['no_hp']?.toString()
-          ?? (userJson is Map ? userJson['no_hp']?.toString() : null)
-          ?? '',
-      kodeUnit: json['kode_unit']?.toString()
-          ?? (unitJson is Map ? unitJson['kode_unit']?.toString() : null)
-          ?? '',
+      totalDibayar: totalDibayar,
+      totalMenungguKonfirmasi: totalMenungguKonfirmasi,
+      sisaPembayaran: sisaPembayaran,
+      pembayaran: pembayaranList,
+      namaPenyewa: json['nama_penyewa']?.toString() ??
+          userJson?['nama_lengkap']?.toString() ??
+          '',
+      noHpPenyewa:
+          json['no_hp']?.toString() ?? userJson?['no_hp']?.toString() ?? '',
+      kodeUnit: json['kode_unit']?.toString() ??
+          unitJson?['kode_unit']?.toString() ??
+          '',
     );
+  }
+
+  // Mengonversi objek relasi PostgREST menjadi Map<String, dynamic> secara aman
+  static Map<String, dynamic>? _asJsonMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return null;
   }
 
   static DateTime? _parseDateTime(dynamic value) =>
       value == null ? null : DateTime.tryParse(value.toString());
 
+  // Mengubah model kembali menjadi Map JSON untuk serialisasi
   Map<String, dynamic> toJson() => {
     'id': id,
     'kontrak_id': kontrakId,
