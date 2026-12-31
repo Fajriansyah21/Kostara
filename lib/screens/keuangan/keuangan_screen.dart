@@ -308,7 +308,9 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
                             Navigator.pop(sheetContext, 'simpan');
                             if (!mounted) return;
-                            await context.read<DashboardProvider>().fetchDashboard();
+                            try {
+                              await context.read<DashboardProvider>().fetchDashboard();
+                            } catch (_) {}
                             if (!mounted) return;
                             _showMessage('Transaksi berhasil disimpan.');
                           },
@@ -567,7 +569,9 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
       _showMessage(error, isError: true);
       return;
     }
-    await context.read<DashboardProvider>().fetchDashboard();
+    try {
+      await context.read<DashboardProvider>().fetchDashboard();
+    } catch (_) {}
     if (!mounted) return;
     _showMessage('Transaksi berhasil dihapus.');
   }
@@ -820,11 +824,18 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       icon: Icons.message_outlined,
                       expand: false,
                       onPressed: () async {
-                        final result = await keuangan.remindTagihanWa(tagihan.id);
+                        // Menyiapkan tautan wa.me dan mencatat reminder_sent_at di Supabase
+                        final result = await keuangan.kirimPengingatWaTagihan(
+                          tagihan,
+                        );
                         if (!mounted) return;
-                        await penghuni.fetchAll();
+                        try {
+                          await penghuni.fetchAll();
+                        } catch (_) {}
                         if (!mounted) return;
-                        await context.read<DashboardProvider>().fetchDashboard();
+                        try {
+                          await context.read<DashboardProvider>().fetchDashboard();
+                        } catch (_) {}
                         if (!mounted) return;
 
                         final waLink = result.data?.waLink.isNotEmpty == true
@@ -976,14 +987,20 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                               jatuhTempo: jatuhTempo,
                             );
                         if (!mounted) return;
-                        await penghuni.fetchAll();
+                        try {
+                          await penghuni.fetchAll();
+                        } catch (_) {}
                         if (!mounted) return;
-                        await context.read<DashboardProvider>().fetchDashboard();
+                        try {
+                          await context.read<DashboardProvider>().fetchDashboard();
+                        } catch (_) {}
                         if (!mounted) return;
 
                         if (result.data != null) {
                           _showMessage(
-                            'Diterbitkan ${result.data!.createdCount} tagihan, dilewati ${result.data!.skippedCount}.',
+                            result.data!.message.isNotEmpty
+                                ? result.data!.message
+                                : 'Diterbitkan ${result.data!.createdCount} tagihan baru.',
                           );
                         } else if (result.error != null) {
                           _showMessage(result.error!, isError: true);

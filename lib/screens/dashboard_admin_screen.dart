@@ -212,35 +212,12 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 2),
-              Row(
-                children: [
-                  Text(
-                    periodeLabel,
-                    style: KostaraTextStyles.mono(
-                      fontSize: 12,
-                      color: KostaraColors.onSurfaceMuted,
-                    ),
-                  ),
-                  const SizedBox(width: KostaraSpacing.sm),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: KostaraColors.deepOcean.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(KostaraRadius.full),
-                    ),
-                    child: Text(
-                      'Info',
-                      style: KostaraTextStyles.mono(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: KostaraColors.deepOcean,
-                      ),
-                    ),
-                  ),
-                ],
+              Text(
+                periodeLabel,
+                style: KostaraTextStyles.mono(
+                  fontSize: 12,
+                  color: KostaraColors.onSurfaceMuted,
+                ),
               ),
             ],
           ),

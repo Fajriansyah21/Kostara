@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/format_helper.dart';
+import '../models/tagihan_model.dart';
 import '../models/transaksi_keuangan_model.dart';
 import '../services/admin_service.dart';
-import '../services/api_service.dart';
 
+// Provider manajemen state untuk Arus Kas, Tagihan Iuran Sampah, dan Pengingat WhatsApp berbasis Supabase
 class KeuanganProvider extends ChangeNotifier {
   final AdminService _service;
 
@@ -17,7 +19,8 @@ class KeuanganProvider extends ChangeNotifier {
   bool _isSubmitting = false;
   String? _errorMessage;
 
-  KeuanganProvider({AdminService? service}) : _service = service ?? AdminService();
+  KeuanganProvider({AdminService? service})
+    : _service = service ?? AdminService();
 
   String get selectedBulan => _selectedBulan;
   List<TransaksiKeuanganModel> get transaksi => _transaksi;
@@ -28,35 +31,40 @@ class KeuanganProvider extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
 
+  // Mengubah periode bulan aktif dan memuat ulang arus kas
   Future<void> setBulan(String bulan) async {
     _selectedBulan = bulan;
     await fetchKeuangan();
   }
 
+  // Mengambil daftar transaksi dan ringkasan arus kas bulan terpilih dari Supabase
   Future<void> fetchKeuangan({String? bulan}) async {
-    if (bulan != null) {
-      _selectedBulan = bulan;
+    if (bulan != null && bulan.trim().isNotEmpty) {
+      _selectedBulan = bulan.trim();
     }
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final response = await _service.getKeuangan(bulan: _selectedBulan);
+      final response = await _service.getArusKas(bulan: _selectedBulan);
       _transaksi = response.items;
       _pemasukan = response.pemasukan;
       _pengeluaran = response.pengeluaran;
       _keuntunganBersih = response.keuntunganBersih;
-    } on ApiException catch (error) {
-      _errorMessage = error.message;
+    } on PostgrestException catch (error) {
+      _errorMessage = error.message.trim().isNotEmpty
+          ? error.message.trim()
+          : 'Data arus kas belum dapat dimuat.';
     } catch (error) {
-      _errorMessage = _errorText(error);
+      _errorMessage = _cleanErrorText(error);
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
+  // Menyimpan transaksi keuangan manual baru lalu menyegarkan daftar arus kas secara aman
   Future<String?> createTransaksi({
     required String jenis,
     required String kategori,
@@ -73,10 +81,10 @@ class KeuanganProvider extends ChangeNotifier {
         deskripsi: deskripsi,
         tanggal: tanggal,
       );
-      await fetchKeuangan();
+      await _safeRefreshKeuangan();
       return null;
     } catch (error) {
-      final message = _errorText(error);
+      final message = _cleanErrorText(error);
       _errorMessage = message;
       return message;
     } finally {
@@ -84,6 +92,7 @@ class KeuanganProvider extends ChangeNotifier {
     }
   }
 
+  // Memperbarui transaksi keuangan manual lalu menyegarkan daftar arus kas secara aman
   Future<String?> updateTransaksi(
     int id, {
     required String jenis,
@@ -102,10 +111,10 @@ class KeuanganProvider extends ChangeNotifier {
         deskripsi: deskripsi,
         tanggal: tanggal,
       );
-      await fetchKeuangan();
+      await _safeRefreshKeuangan();
       return null;
     } catch (error) {
-      final message = _errorText(error);
+      final message = _cleanErrorText(error);
       _errorMessage = message;
       return message;
     } finally {
@@ -113,14 +122,15 @@ class KeuanganProvider extends ChangeNotifier {
     }
   }
 
+  // Menghapus transaksi keuangan manual lalu menyegarkan daftar arus kas secara aman
   Future<String?> deleteTransaksi(int id) async {
     _startSubmitting();
     try {
       await _service.deleteKeuangan(id);
-      await fetchKeuangan();
+      await _safeRefreshKeuangan();
       return null;
     } catch (error) {
-      final message = _errorText(error);
+      final message = _cleanErrorText(error);
       _errorMessage = message;
       return message;
     } finally {
@@ -128,10 +138,11 @@ class KeuanganProvider extends ChangeNotifier {
     }
   }
 
+  // Menjalankan RPC generate_tagihan_sampah dengan nominal default Rp30.000/bulan
   Future<({GenerateSampahResult? data, String? error})> generateTagihanSampah({
     required String periode,
-    required double nominal,
-    required String jatuhTempo,
+    double nominal = 30000,
+    String? jatuhTempo,
   }) async {
     _startSubmitting();
     try {
@@ -142,7 +153,7 @@ class KeuanganProvider extends ChangeNotifier {
       );
       return (data: data, error: null);
     } catch (error) {
-      final message = _errorText(error);
+      final message = _cleanErrorText(error);
       _errorMessage = message;
       return (data: null, error: message);
     } finally {
@@ -150,6 +161,24 @@ class KeuanganProvider extends ChangeNotifier {
     }
   }
 
+  // Membuat pengingat WhatsApp langsung dari objek TagihanModel dan mencatat reminder_sent_at
+  Future<({RemindWaResult? data, String? error})> kirimPengingatWaTagihan(
+    TagihanModel tagihan,
+  ) async {
+    _startSubmitting();
+    try {
+      final data = await _service.kirimPengingatWaTagihan(tagihan);
+      return (data: data, error: null);
+    } catch (error) {
+      final message = _cleanErrorText(error);
+      _errorMessage = message;
+      return (data: null, error: message);
+    } finally {
+      _stopSubmitting();
+    }
+  }
+
+  // Membuat pengingat WhatsApp berdasarkan ID tagihan
   Future<({RemindWaResult? data, String? error})> remindTagihanWa(
     int tagihanId,
   ) async {
@@ -158,11 +187,20 @@ class KeuanganProvider extends ChangeNotifier {
       final data = await _service.remindTagihanWa(tagihanId);
       return (data: data, error: null);
     } catch (error) {
-      final message = _errorText(error);
+      final message = _cleanErrorText(error);
       _errorMessage = message;
       return (data: null, error: message);
     } finally {
       _stopSubmitting();
+    }
+  }
+
+  // Menyegarkan arus kas tanpa menggagalkan hasil utama simpan/ubah/hapus transaksi
+  Future<void> _safeRefreshKeuangan() async {
+    try {
+      await fetchKeuangan();
+    } catch (_) {
+      // Mengabaikan error refresh lanjutan agar status simpan utama tetap sukses
     }
   }
 
@@ -177,8 +215,15 @@ class KeuanganProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _errorText(Object error) {
-    if (error is ApiException) return error.message;
-    return error.toString();
+  // Menghapus awalan teknis 'Exception: ' agar pesan error ramah dibaca pengguna
+  String _cleanErrorText(Object error) {
+    if (error is PostgrestException && error.message.trim().isNotEmpty) {
+      return error.message.trim();
+    }
+    final text = error.toString();
+    if (text.startsWith('Exception: ')) {
+      return text.substring('Exception: '.length);
+    }
+    return text;
   }
 }

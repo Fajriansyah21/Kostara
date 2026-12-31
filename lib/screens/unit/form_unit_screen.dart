@@ -321,7 +321,7 @@ class _FormUnitScreenState extends State<FormUnitScreen> {
                                 width: 148,
                                 height: 112,
                                 fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
+                                errorBuilder: (_, _, _) => Container(
                                   width: 148,
                                   height: 112,
                                   color: KostaraColors.surfaceMuted,

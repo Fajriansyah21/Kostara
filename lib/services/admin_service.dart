@@ -6,13 +6,12 @@ import '../core/format_helper.dart';
 import '../core/supabase_config.dart';
 import '../models/komplain_model.dart';
 import '../models/pengumuman_model.dart';
+import '../models/tagihan_model.dart';
 import '../models/transaksi_keuangan_model.dart';
-import 'api_service.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 
 class AdminService {
-  final ApiService _api = ApiService();
 
   // Mengambil instance klien Supabase untuk operasi database dan storage
   SupabaseClient get _supabase => SupabaseConfig.getSupabase();
@@ -532,144 +531,444 @@ class AdminService {
     return cleaned;
   }
 
-  Future<ArusKasResponse> getKeuangan({String? bulan}) async {
-    final res = await _api.get('/admin/keuangan',
-        query: bulan != null && bulan.isNotEmpty ? {'bulan': bulan} : null);
-    return ArusKasResponse.fromJson(res);
+  // Mengambil daftar transaksi arus kas dan ringkasan bulanan dari Supabase
+  Future<ArusKasResponse> getArusKas({String? bulan}) async {
+    final periode = _resolvePeriodeDashboard(bulan);
+    final rentang = _hitungRentangTanggalBulan(periode);
+
+    try {
+      // Menarik transaksi dalam rentang bulan terpilih beserta relasi pembuat
+      final rows = await _supabase
+          .from('transaksi_keuangan')
+          .select('*, creator:users!created_by(id, nama_lengkap, email, no_hp, role)')
+          .gte('tanggal', rentang.startDate)
+          .lt('tanggal', rentang.endDate)
+          .order('tanggal', ascending: false)
+          .order('id', ascending: false);
+
+      final items = (rows as List)
+          .whereType<Map>()
+          .map(
+            (row) => TransaksiKeuanganModel.fromJson(
+              Map<String, dynamic>.from(row),
+            ),
+          )
+          .toList();
+
+      // Menghitung total pemasukan, pengeluaran, dan keuntungan bersih
+      double totalPemasukan = 0;
+      double totalPengeluaran = 0;
+      for (final item in items) {
+        if (item.jenis == 'pemasukan') {
+          totalPemasukan += item.nominal;
+        } else if (item.jenis == 'pengeluaran') {
+          totalPengeluaran += item.nominal;
+        }
+      }
+
+      return ArusKasResponse(
+        periode: periode,
+        pemasukan: totalPemasukan,
+        pengeluaran: totalPengeluaran,
+        keuntunganBersih: totalPemasukan - totalPengeluaran,
+        items: items,
+      );
+    } on PostgrestException catch (_) {
+      throw Exception(
+        'Data arus kas belum dapat dimuat. Silakan coba lagi.',
+      );
+    }
   }
 
+  // Alias kompatibel untuk pemanggil lama getKeuangan
+  Future<ArusKasResponse> getKeuangan({String? bulan}) =>
+      getArusKas(bulan: bulan);
+
+  // Menambahkan transaksi keuangan manual baru dengan created_by dari sesi login aktif
+  Future<TransaksiKeuanganModel> createTransaksi(
+    Map<String, dynamic> payload,
+  ) async {
+    final currentUserId = _supabase.auth.currentUser?.id;
+    if (currentUserId == null || currentUserId.isEmpty) {
+      throw Exception('Sesi login tidak valid. Silakan masuk kembali.');
+    }
+
+    final insertPayload = <String, dynamic>{
+      ...payload,
+      'created_by': currentUserId,
+    };
+
+    try {
+      final row = await _supabase
+          .from('transaksi_keuangan')
+          .insert(insertPayload)
+          .select('*, creator:users!created_by(id, nama_lengkap, email, no_hp, role)')
+          .single();
+      return TransaksiKeuanganModel.fromJson(Map<String, dynamic>.from(row));
+    } on PostgrestException catch (_) {
+      throw Exception(
+        'Transaksi keuangan belum berhasil disimpan. Periksa kembali data yang diisi.',
+      );
+    }
+  }
+
+  // Alias kompatibel untuk menambahkan transaksi keuangan manual
   Future<TransaksiKeuanganModel> createKeuangan({
     required String jenis,
     required String kategori,
     required double nominal,
     required String deskripsi,
     required String tanggal,
-  }) async {
-    final res = await _api.post('/admin/keuangan', {
-      'jenis': jenis,
-      'kategori': kategori,
-      'nominal': nominal,
-      'deskripsi': deskripsi,
-      'tanggal': tanggal,
-    });
-    return TransaksiKeuanganModel.fromJson(res['data'] as Map<String, dynamic>);
+  }) => createTransaksi({
+    'jenis': jenis,
+    'kategori': kategori,
+    'nominal': nominal,
+    'deskripsi': deskripsi,
+    'tanggal': tanggal,
+  });
+
+  // Memperbarui transaksi keuangan manual (menolak transaksi otomatis dari konfirmasi pembayaran)
+  Future<TransaksiKeuanganModel> updateTransaksi(
+    int id,
+    Map<String, dynamic> payload,
+  ) async {
+    try {
+      final existing = await _supabase
+          .from('transaksi_keuangan')
+          .select('id, pembayaran_id')
+          .eq('id', id)
+          .maybeSingle();
+      if (existing == null) {
+        throw Exception('Transaksi tidak ditemukan.');
+      }
+      if (existing['pembayaran_id'] != null) {
+        throw Exception(
+          'Transaksi otomatis dari pembayaran tidak dapat diubah secara manual.',
+        );
+      }
+
+      final row = await _supabase
+          .from('transaksi_keuangan')
+          .update(payload)
+          .eq('id', id)
+          .select('*, creator:users!created_by(id, nama_lengkap, email, no_hp, role)')
+          .single();
+      return TransaksiKeuanganModel.fromJson(Map<String, dynamic>.from(row));
+    } on PostgrestException catch (_) {
+      throw Exception(
+        'Perubahan transaksi belum berhasil disimpan. Silakan coba lagi.',
+      );
+    }
   }
 
-  Future<TransaksiKeuanganModel> updateKeuangan(int id, {
+  // Alias kompatibel untuk memperbarui transaksi keuangan manual
+  Future<TransaksiKeuanganModel> updateKeuangan(
+    int id, {
     required String jenis,
     required String kategori,
     required double nominal,
     required String deskripsi,
     required String tanggal,
-  }) async {
-    final res = await _api.put('/admin/keuangan/$id', {
-      'jenis': jenis,
-      'kategori': kategori,
-      'nominal': nominal,
-      'deskripsi': deskripsi,
-      'tanggal': tanggal,
-    });
-    return TransaksiKeuanganModel.fromJson(res['data'] as Map<String, dynamic>);
-  }
+  }) => updateTransaksi(id, {
+    'jenis': jenis,
+    'kategori': kategori,
+    'nominal': nominal,
+    'deskripsi': deskripsi,
+    'tanggal': tanggal,
+  });
 
-  Future<void> deleteKeuangan(int id) async {
-    await _api.delete('/admin/keuangan/$id');
-  }
-
-  Future<GenerateSampahResult> generateTagihanSampah({
-    required String periode,
-    required double nominal,
-    required String jatuhTempo,
-  }) async {
-    final res = await _api.post('/admin/tagihan/generate-sampah', {
-      'periode': periode,
-      'nominal': nominal,
-      'jatuh_tempo': jatuhTempo,
-    });
-    return GenerateSampahResult.fromJson(res);
-  }
-
-  Future<RemindWaResult> remindTagihanWa(int tagihanId) async {
+  // Menghapus transaksi keuangan manual (menolak transaksi otomatis dari konfirmasi pembayaran)
+  Future<void> deleteTransaksi(int id) async {
     try {
-      final res = await _api.post('/admin/tagihan/$tagihanId/remind-wa', {});
-      return RemindWaResult.fromJson(res);
-    } on ApiException catch (error) {
-      final data = error.payload?['data'];
-      final waLink = data is Map ? data['wa_link']?.toString() : null;
-      if (waLink != null && waLink.isNotEmpty) {
-        throw ApiException(
-          error.statusCode,
-          '${error.message} WhatsApp: $waLink',
-          payload: error.payload,
+      final existing = await _supabase
+          .from('transaksi_keuangan')
+          .select('id, pembayaran_id')
+          .eq('id', id)
+          .maybeSingle();
+      if (existing == null) {
+        throw Exception('Transaksi tidak ditemukan.');
+      }
+      if (existing['pembayaran_id'] != null) {
+        throw Exception(
+          'Transaksi otomatis dari pembayaran tidak dapat dihapus secara manual.',
         );
       }
-      rethrow;
+
+      await _supabase.from('transaksi_keuangan').delete().eq('id', id);
+    } on PostgrestException catch (_) {
+      throw Exception(
+        'Transaksi belum berhasil dihapus. Silakan coba lagi.',
+      );
     }
   }
 
-  Future<List<KomplainModel>> getKomplain({String? status}) async {
-    final cleanedStatus = status?.trim();
-    final res = await _api.get(
-      '/admin/komplain',
-      query: cleanedStatus == null || cleanedStatus.isEmpty
-          ? null
-          : {'status': cleanedStatus},
-    );
-    final data = res['data'];
-    if (data is! List) return const [];
-    return data
-        .whereType<Map>()
-        .map((item) => KomplainModel.fromJson(Map<String, dynamic>.from(item)))
-        .toList();
+  // Alias kompatibel untuk menghapus transaksi keuangan manual
+  Future<void> deleteKeuangan(int id) => deleteTransaksi(id);
+
+  // Menerbitkan tagihan iuran sampah massal melalui RPC Supabase generate_tagihan_sampah
+  Future<GenerateSampahResult> generateTagihanSampah({
+    required String periode,
+    double nominal = 30000,
+    String? jatuhTempo,
+  }) async {
+    final cleanPeriode = periode.trim();
+    final cleanJatuhTempo = jatuhTempo?.trim();
+
+    try {
+      final result = await _supabase.rpc(
+        'generate_tagihan_sampah',
+        params: {
+          'p_periode': cleanPeriode,
+          'p_nominal': nominal,
+          if (cleanJatuhTempo != null && cleanJatuhTempo.isNotEmpty)
+            'p_jatuh_tempo': cleanJatuhTempo,
+        },
+      );
+      final createdCount = FormatHelper.toIntSafe(result);
+      return GenerateSampahResult(
+        periode: cleanPeriode,
+        createdCount: createdCount,
+        skippedCount: 0,
+        message: createdCount > 0
+            ? 'Berhasil menerbitkan $createdCount tagihan sampah baru.'
+            : 'Tidak ada tagihan baru yang diterbitkan untuk periode $cleanPeriode.',
+      );
+    } on PostgrestException catch (e) {
+      throw Exception(
+        e.message.trim().isNotEmpty
+            ? e.message
+            : 'Tagihan sampah belum berhasil diterbitkan. Silakan coba lagi.',
+      );
+    }
   }
 
+  // Mencatat reminder_sent_at di public.tagihan dan membuat tautan wa.me siap kirim
+  Future<RemindWaResult> kirimPengingatWaTagihan(TagihanModel tagihan) async {
+    final normalizedPhone = _normalizeWaNumber(tagihan.noHpPenyewa);
+    if (normalizedPhone == null) {
+      throw Exception(
+        'Nomor WhatsApp penyewa belum tersedia atau formatnya tidak valid.',
+      );
+    }
+
+    final nowUtc = DateTime.now().toUtc();
+    final isoNow = nowUtc.toIso8601String();
+
+    try {
+      await _supabase
+          .from('tagihan')
+          .update({'reminder_sent_at': isoNow})
+          .eq('id', tagihan.id);
+    } on PostgrestException catch (_) {
+      throw Exception(
+        'Waktu pengingat tagihan belum berhasil dicatat. Silakan coba lagi.',
+      );
+    }
+
+    // Menyusun pesan pengingat tagihan ramah berbahasa Indonesia
+    final nama = tagihan.namaPenyewa.trim().isEmpty
+        ? 'Bapak/Ibu Penyewa'
+        : tagihan.namaPenyewa.trim();
+    final unitText = tagihan.kodeUnit.trim().isEmpty
+        ? ''
+        : ' (Unit ${tagihan.kodeUnit.trim()})';
+    final jenisLabel = tagihan.jenisTagihan.replaceAll('_', ' ');
+    final sisaTagihan = tagihan.sisaPembayaran > 0
+        ? tagihan.sisaPembayaran
+        : tagihan.nominal;
+    final jatuhTempoText = tagihan.jatuhTempo == null
+        ? '-'
+        : '${tagihan.jatuhTempo!.day.toString().padLeft(2, '0')}/'
+            '${tagihan.jatuhTempo!.month.toString().padLeft(2, '0')}/'
+            '${tagihan.jatuhTempo!.year}';
+    final message =
+        'Halo $nama$unitText, mohon izin mengingatkan tagihan $jenisLabel '
+        'periode ${tagihan.periode} sebesar ${FormatHelper.rupiah(sisaTagihan)} '
+        'dengan jatuh tempo $jatuhTempoText. Terima kasih.';
+    final waLink =
+        'https://wa.me/$normalizedPhone?text=${Uri.encodeComponent(message)}';
+
+    return RemindWaResult(
+      tagihanId: tagihan.id,
+      mode: 'wa_me',
+      waLink: waLink,
+      reminderSentAt: nowUtc,
+      message: message,
+    );
+  }
+
+  // Mengambil detail tagihan berdasarkan ID lalu menyiapkan pengingat WhatsApp
+  Future<RemindWaResult> remindTagihanWa(int tagihanId) async {
+    try {
+      final row = await _supabase
+          .from('tagihan')
+          .select(
+            '*, pembayaran(*), kontrak_sewa(id, user_id, unit_id, users(id, nama_lengkap, no_hp), unit_kontrakan(id, kode_unit, nama_unit))',
+          )
+          .eq('id', tagihanId)
+          .single();
+      return await kirimPengingatWaTagihan(
+        TagihanModel.fromJson(Map<String, dynamic>.from(row)),
+      );
+    } on PostgrestException catch (_) {
+      throw Exception(
+        'Data tagihan untuk pengingat WhatsApp belum dapat dimuat.',
+      );
+    }
+  }
+
+  // Menormalisasi nomor HP Indonesia menjadi format kode negara 62 tanpa simbol non-digit
+  String? _normalizeWaNumber(String rawPhone) {
+    var digits = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return null;
+    if (digits.startsWith('0')) {
+      digits = '62${digits.substring(1)}';
+    } else if (!digits.startsWith('62')) {
+      digits = '62$digits';
+    }
+    if (digits.length < 10 || digits.length > 15) return null;
+    return digits;
+  }
+
+  // Mengambil daftar laporan kerusakan beserta relasi kontrak, penyewa, dan unit dari Supabase
+  Future<List<KomplainModel>> getKomplain({String? status}) async {
+    final cleanedStatus = status?.trim();
+    try {
+      var query = _supabase
+          .from('laporan_kerusakan')
+          .select(
+            '*, kontrak_sewa(id, user_id, unit_id, users(id, nama_lengkap, no_hp), unit_kontrakan(id, kode_unit, nama_unit))',
+          );
+      if (cleanedStatus != null && cleanedStatus.isNotEmpty) {
+        query = query.eq('status', cleanedStatus);
+      }
+      final rows = await query
+          .order('created_at', ascending: false)
+          .order('id', ascending: false);
+      return (rows as List)
+          .whereType<Map>()
+          .map(
+            (item) => KomplainModel.fromJson(Map<String, dynamic>.from(item)),
+          )
+          .toList();
+    } on PostgrestException catch (_) {
+      throw Exception(
+        'Daftar komplain belum dapat dimuat. Silakan coba lagi.',
+      );
+    }
+  }
+
+  // Memperbarui status laporan kerusakan berurutan (menunggu -> diproses -> selesai)
   Future<KomplainModel> updateStatusKomplain(
     int id, {
     required String status,
     String? catatanAdmin,
   }) async {
+    final cleanStatus = status.trim();
     final catatan = catatanAdmin?.trim();
-    final res = await _api.put('/admin/komplain/$id/status', {
-      'status': status,
+    final payload = <String, dynamic>{
+      'status': cleanStatus,
       if (catatan != null && catatan.isNotEmpty) 'catatan_admin': catatan,
-    });
-    return KomplainModel.fromJson(res['data'] as Map<String, dynamic>);
+    };
+
+    try {
+      final row = await _supabase
+          .from('laporan_kerusakan')
+          .update(payload)
+          .eq('id', id)
+          .select(
+            '*, kontrak_sewa(id, user_id, unit_id, users(id, nama_lengkap, no_hp), unit_kontrakan(id, kode_unit, nama_unit))',
+          )
+          .single();
+      return KomplainModel.fromJson(Map<String, dynamic>.from(row));
+    } on PostgrestException catch (e) {
+      // Menyampaikan pesan validasi transisi status dari trigger database secara ramah
+      throw Exception(
+        e.message.trim().isNotEmpty
+            ? e.message.trim()
+            : 'Status komplain belum berhasil diperbarui. Pastikan urutan status benar.',
+      );
+    }
   }
 
+  // Mengambil daftar papan pengumuman terbaru beserta profil pembuat dari Supabase
   Future<List<PengumumanModel>> getPengumuman() async {
-    final res = await _api.get('/pengumuman');
-    final data = res['data'];
-    if (data is! List) return const [];
-    return data
-        .whereType<Map>()
-        .map((item) => PengumumanModel.fromJson(Map<String, dynamic>.from(item)))
-        .toList();
+    try {
+      final rows = await _supabase
+          .from('pengumuman')
+          .select('*, creator:users!created_by(id, nama_lengkap, email, no_hp, role)')
+          .order('created_at', ascending: false)
+          .order('id', ascending: false);
+      return (rows as List)
+          .whereType<Map>()
+          .map(
+            (item) => PengumumanModel.fromJson(Map<String, dynamic>.from(item)),
+          )
+          .toList();
+    } on PostgrestException catch (_) {
+      throw Exception(
+        'Daftar pengumuman belum dapat dimuat. Silakan coba lagi.',
+      );
+    }
   }
 
+  // Menambahkan pengumuman baru dengan created_by dari sesi login admin aktif
   Future<PengumumanModel> createPengumuman({
     required String judul,
     required String isi,
   }) async {
-    final res = await _api.post('/admin/pengumuman', {
-      'judul': judul.trim(),
-      'isi': isi.trim(),
-    });
-    return PengumumanModel.fromJson(res['data'] as Map<String, dynamic>);
+    final currentUserId = _supabase.auth.currentUser?.id;
+    if (currentUserId == null || currentUserId.isEmpty) {
+      throw Exception('Sesi login tidak valid. Silakan masuk kembali.');
+    }
+
+    try {
+      final row = await _supabase
+          .from('pengumuman')
+          .insert({
+            'judul': judul.trim(),
+            'isi': isi.trim(),
+            'created_by': currentUserId,
+          })
+          .select('*, creator:users!created_by(id, nama_lengkap, email, no_hp, role)')
+          .single();
+      return PengumumanModel.fromJson(Map<String, dynamic>.from(row));
+    } on PostgrestException catch (_) {
+      throw Exception(
+        'Pengumuman belum berhasil ditambahkan. Silakan coba lagi.',
+      );
+    }
   }
 
+  // Memperbarui judul dan isi pengumuman yang sudah ada di Supabase
   Future<PengumumanModel> updatePengumuman(
     int id, {
     required String judul,
     required String isi,
   }) async {
-    final res = await _api.put('/admin/pengumuman/$id', {
-      'judul': judul.trim(),
-      'isi': isi.trim(),
-    });
-    return PengumumanModel.fromJson(res['data'] as Map<String, dynamic>);
+    try {
+      final row = await _supabase
+          .from('pengumuman')
+          .update({'judul': judul.trim(), 'isi': isi.trim()})
+          .eq('id', id)
+          .select('*, creator:users!created_by(id, nama_lengkap, email, no_hp, role)')
+          .single();
+      return PengumumanModel.fromJson(Map<String, dynamic>.from(row));
+    } on PostgrestException catch (_) {
+      throw Exception(
+        'Perubahan pengumuman belum berhasil disimpan. Silakan coba lagi.',
+      );
+    }
   }
 
+  // Menghapus pengumuman dari tabel public.pengumuman berdasarkan ID
   Future<void> deletePengumuman(int id) async {
-    await _api.delete('/admin/pengumuman/$id');
+    try {
+      await _supabase.from('pengumuman').delete().eq('id', id);
+    } on PostgrestException catch (_) {
+      throw Exception(
+        'Pengumuman belum berhasil dihapus. Silakan coba lagi.',
+      );
+    }
   }
 }

@@ -20,11 +20,11 @@ Future<void> main() async {
   // Memastikan binding Flutter siap sebelum inisialisasi layanan asinkron
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Inisialisasi Supabase hanya jika parameter URL dan anon key tersedia
+  // Inisialisasi Supabase hanya jika parameter URL dan publishable key tersedia
   if (SupabaseConfig.isConfigured) {
     await Supabase.initialize(
       url: SupabaseConfig.url,
-      anonKey: SupabaseConfig.anonKey,
+      publishableKey: SupabaseConfig.anonKey,
     );
   }
 

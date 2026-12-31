@@ -119,7 +119,10 @@ class _ManajemenKomplainScreenState extends State<ManajemenKomplainScreen> {
       return;
     }
 
-    await context.read<DashboardProvider>().fetchDashboard();
+    // Menyegarkan ringkasan dashboard secara aman setelah status komplain diperbarui
+    try {
+      await context.read<DashboardProvider>().fetchDashboard();
+    } catch (_) {}
     if (!mounted) return;
     _showMessage(
       nextStatus == 'diproses'
@@ -228,10 +231,12 @@ class _ManajemenKomplainScreenState extends State<ManajemenKomplainScreen> {
                 ),
               ),
             ],
-            if (item.fotoKerusakanUrl?.isNotEmpty == true) ...[
+            if (item.fotoKerusakanPath?.isNotEmpty == true ||
+                item.fotoKerusakanUrl?.isNotEmpty == true) ...[
               const SizedBox(height: KostaraSpacing.md),
+              // Memuat foto kerusakan langsung dari bucket privat dokumen-privat
               PrivateImage(
-                url: item.fotoKerusakanUrl,
+                url: item.fotoKerusakanPath ?? item.fotoKerusakanUrl,
                 width: double.infinity,
                 height: 190,
                 label: item.judul,

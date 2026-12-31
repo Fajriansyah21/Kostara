@@ -1,5 +1,7 @@
 import '../core/format_helper.dart';
+import 'user_model.dart';
 
+// Model data transaksi arus kas sesuai tabel public.transaksi_keuangan di Supabase
 class TransaksiKeuanganModel {
   final int id;
   final String jenis;
@@ -8,7 +10,8 @@ class TransaksiKeuanganModel {
   final String deskripsi;
   final String tanggal;
   final int? pembayaranId;
-  final int createdBy;
+  final String createdBy;
+  final UserModel? creator;
   final DateTime? createdAt;
 
   const TransaksiKeuanganModel({
@@ -20,25 +23,49 @@ class TransaksiKeuanganModel {
     required this.tanggal,
     this.pembayaranId,
     required this.createdBy,
+    this.creator,
     this.createdAt,
   });
 
+  // Penanda transaksi input manual (pembayaran_id kosong) sehingga boleh diedit/dihapus
   bool get isManual => pembayaranId == null;
 
+  // Mengurai respons Supabase/PostgREST menjadi TransaksiKeuanganModel dengan created_by UUID String
   factory TransaksiKeuanganModel.fromJson(Map<String, dynamic> json) {
+    final creatorMap = _asJsonMap(json['creator'] ?? json['users']);
+    final rawTanggal = json['tanggal']?.toString() ?? '';
+
     return TransaksiKeuanganModel(
       id: FormatHelper.toIntSafe(json['id']),
       jenis: json['jenis']?.toString() ?? '',
       kategori: json['kategori']?.toString() ?? '',
       nominal: FormatHelper.toDoubleSafe(json['nominal']),
       deskripsi: json['deskripsi']?.toString() ?? '',
-      tanggal: json['tanggal']?.toString() ?? '',
+      tanggal: _normalizeTanggal(rawTanggal),
       pembayaranId: json['pembayaran_id'] == null
           ? null
           : FormatHelper.toIntSafe(json['pembayaran_id']),
-      createdBy: FormatHelper.toIntSafe(json['created_by'] ?? json['user_id']),
+      createdBy: (json['created_by'] ?? json['user_id'] ?? '').toString(),
+      creator: creatorMap == null ? null : UserModel.fromJson(creatorMap),
       createdAt: _parseDateTime(json['created_at']),
     );
+  }
+
+  // Memotong komponen waktu bila tanggal datang dalam format ISO timestamp
+  static String _normalizeTanggal(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.length >= 10 &&
+        RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(trimmed)) {
+      return trimmed.substring(0, 10);
+    }
+    return trimmed;
+  }
+
+  // Mengonversi objek relasi PostgREST menjadi Map<String, dynamic> secara aman
+  static Map<String, dynamic>? _asJsonMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return null;
   }
 
   static DateTime? _parseDateTime(dynamic value) {
@@ -46,6 +73,7 @@ class TransaksiKeuanganModel {
     return DateTime.tryParse(value.toString());
   }
 
+  // Mengubah model kembali menjadi Map JSON untuk serialisasi
   Map<String, dynamic> toJson() {
     return {
       'id': id,
@@ -56,11 +84,13 @@ class TransaksiKeuanganModel {
       'tanggal': tanggal,
       'pembayaran_id': pembayaranId,
       'created_by': createdBy,
+      'creator': creator?.toJson(),
       'created_at': createdAt?.toIso8601String(),
     };
   }
 }
 
+// Model respons ringkasan dan daftar transaksi arus kas per periode bulan
 class ArusKasResponse {
   final String periode;
   final double pemasukan;
@@ -76,33 +106,60 @@ class ArusKasResponse {
     required this.items,
   });
 
+  // Alias kompatibel untuk total pemasukan dan pengeluaran
+  double get totalPemasukan => pemasukan;
+  double get totalPengeluaran => pengeluaran;
+
+  // Memverifikasi konsistensi perhitungan keuntungan bersih terhadap pemasukan dan pengeluaran
   bool get keuntunganBersihTepat =>
       (pemasukan - pengeluaran - keuntunganBersih).abs() < 0.005;
 
+  // Mengurai respons ringkasan arus kas serta menghitung total otomatis bila ringkasan tidak tersedia
   factory ArusKasResponse.fromJson(Map<String, dynamic> json) {
-    final data = json['data'] is Map<String, dynamic>
-        ? json['data'] as Map<String, dynamic>
+    final data = json['data'] is Map
+        ? Map<String, dynamic>.from(json['data'] as Map)
         : <String, dynamic>{};
-    final ringkasan = data['ringkasan'] is Map<String, dynamic>
-        ? data['ringkasan'] as Map<String, dynamic>
+    final ringkasan = data['ringkasan'] is Map
+        ? Map<String, dynamic>.from(data['ringkasan'] as Map)
         : <String, dynamic>{};
     final rawItems = data['transaksi'] is List
         ? data['transaksi'] as List
         : <dynamic>[];
+    final items = rawItems
+        .whereType<Map>()
+        .map(
+          (e) => TransaksiKeuanganModel.fromJson(Map<String, dynamic>.from(e)),
+        )
+        .toList();
+
+    final computedMasuk = items
+        .where((e) => e.jenis == 'pemasukan')
+        .fold<double>(0, (sum, e) => sum + e.nominal);
+    final computedKeluar = items
+        .where((e) => e.jenis == 'pengeluaran')
+        .fold<double>(0, (sum, e) => sum + e.nominal);
+
+    final pemasukan = ringkasan['total_pemasukan'] != null
+        ? FormatHelper.toDoubleSafe(ringkasan['total_pemasukan'])
+        : computedMasuk;
+    final pengeluaran = ringkasan['total_pengeluaran'] != null
+        ? FormatHelper.toDoubleSafe(ringkasan['total_pengeluaran'])
+        : computedKeluar;
+    final keuntunganBersih = ringkasan['keuntungan_bersih'] != null
+        ? FormatHelper.toDoubleSafe(ringkasan['keuntungan_bersih'])
+        : (pemasukan - pengeluaran);
 
     return ArusKasResponse(
       periode: json['periode']?.toString() ?? '',
-      pemasukan: FormatHelper.toDoubleSafe(ringkasan['total_pemasukan']),
-      pengeluaran: FormatHelper.toDoubleSafe(ringkasan['total_pengeluaran']),
-      keuntunganBersih: FormatHelper.toDoubleSafe(ringkasan['keuntungan_bersih']),
-      items: rawItems
-          .whereType<Map<String, dynamic>>()
-          .map((e) => TransaksiKeuanganModel.fromJson(Map<String, dynamic>.from(e)))
-          .toList(),
+      pemasukan: pemasukan,
+      pengeluaran: pengeluaran,
+      keuntunganBersih: keuntunganBersih,
+      items: items,
     );
   }
 }
 
+// Model hasil pemanggilan RPC generate_tagihan_sampah di Supabase
 class GenerateSampahResult {
   final String periode;
   final int createdCount;
@@ -116,9 +173,10 @@ class GenerateSampahResult {
     required this.message,
   });
 
+  // Mengurai hasil jumlah tagihan sampah baru yang diterbitkan
   factory GenerateSampahResult.fromJson(Map<String, dynamic> json) {
-    final data = json['data'] is Map<String, dynamic>
-        ? json['data'] as Map<String, dynamic>
+    final data = json['data'] is Map
+        ? Map<String, dynamic>.from(json['data'] as Map)
         : <String, dynamic>{};
     return GenerateSampahResult(
       periode: data['periode']?.toString() ?? json['periode']?.toString() ?? '',
@@ -129,6 +187,7 @@ class GenerateSampahResult {
   }
 }
 
+// Model hasil pembuatan tautan pengingat WhatsApp dan pencatatan waktu reminder_sent_at
 class RemindWaResult {
   final int tagihanId;
   final String mode;
@@ -145,8 +204,8 @@ class RemindWaResult {
   });
 
   factory RemindWaResult.fromJson(Map<String, dynamic> json) {
-    final data = json['data'] is Map<String, dynamic>
-        ? json['data'] as Map<String, dynamic>
+    final data = json['data'] is Map
+        ? Map<String, dynamic>.from(json['data'] as Map)
         : <String, dynamic>{};
     return RemindWaResult(
       tagihanId: FormatHelper.toIntSafe(data['tagihan_id'] ?? json['tagihan_id']),

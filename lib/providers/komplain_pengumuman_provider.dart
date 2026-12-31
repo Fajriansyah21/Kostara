@@ -1,10 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/komplain_model.dart';
 import '../models/pengumuman_model.dart';
 import '../services/admin_service.dart';
-import '../services/api_service.dart';
 
+// Provider manajemen state untuk daftar komplain kerusakan dan papan pengumuman berbasis Supabase
 class KomplainPengumumanProvider extends ChangeNotifier {
   final AdminService _service;
 
@@ -27,13 +28,16 @@ class KomplainPengumumanProvider extends ChangeNotifier {
   String? get errorKomplain => _errorKomplain;
   String? get errorPengumuman => _errorPengumuman;
 
+  // Menghitung jumlah komplain yang belum berstatus selesai untuk badge navigasi
   int get jumlahKomplainAktif =>
       _komplainList.where((item) => item.status != 'selesai').length;
 
+  // Memuat daftar komplain dan pengumuman secara paralel
   Future<void> fetchAll() async {
     await Future.wait([fetchKomplain(), fetchPengumuman()]);
   }
 
+  // Mengambil daftar laporan kerusakan dari Supabase sesuai filter status opsional
   Future<void> fetchKomplain({String? status}) async {
     _isLoadingKomplain = true;
     _errorKomplain = null;
@@ -41,8 +45,6 @@ class KomplainPengumumanProvider extends ChangeNotifier {
 
     try {
       _komplainList = await _service.getKomplain(status: status);
-    } on ApiException catch (error) {
-      _errorKomplain = error.message;
     } catch (error) {
       _errorKomplain = _errorText(error);
     } finally {
@@ -51,6 +53,7 @@ class KomplainPengumumanProvider extends ChangeNotifier {
     }
   }
 
+  // Mengambil daftar pengumuman terbaru dari Supabase
   Future<void> fetchPengumuman() async {
     _isLoadingPengumuman = true;
     _errorPengumuman = null;
@@ -58,8 +61,6 @@ class KomplainPengumumanProvider extends ChangeNotifier {
 
     try {
       _pengumumanList = await _service.getPengumuman();
-    } on ApiException catch (error) {
-      _errorPengumuman = error.message;
     } catch (error) {
       _errorPengumuman = _errorText(error);
     } finally {
@@ -68,6 +69,7 @@ class KomplainPengumumanProvider extends ChangeNotifier {
     }
   }
 
+  // Memperbarui status komplain secara berurutan lalu menyegarkan daftar komplain
   Future<String?> updateStatusKomplain(
     int id, {
     required String status,
@@ -80,7 +82,7 @@ class KomplainPengumumanProvider extends ChangeNotifier {
         status: status,
         catatanAdmin: catatanAdmin,
       );
-      await fetchKomplain();
+      await _safeRefreshKomplain();
       return null;
     } catch (error) {
       final message = _errorText(error);
@@ -91,6 +93,7 @@ class KomplainPengumumanProvider extends ChangeNotifier {
     }
   }
 
+  // Menambahkan pengumuman baru ke Supabase lalu menyegarkan daftar pengumuman
   Future<String?> createPengumuman({
     required String judul,
     required String isi,
@@ -98,7 +101,7 @@ class KomplainPengumumanProvider extends ChangeNotifier {
     _startSubmitting();
     try {
       await _service.createPengumuman(judul: judul, isi: isi);
-      await fetchPengumuman();
+      await _safeRefreshPengumuman();
       return null;
     } catch (error) {
       final message = _errorText(error);
@@ -109,6 +112,7 @@ class KomplainPengumumanProvider extends ChangeNotifier {
     }
   }
 
+  // Memperbarui pengumuman di Supabase lalu menyegarkan daftar pengumuman
   Future<String?> updatePengumuman(
     int id, {
     required String judul,
@@ -117,7 +121,7 @@ class KomplainPengumumanProvider extends ChangeNotifier {
     _startSubmitting();
     try {
       await _service.updatePengumuman(id, judul: judul, isi: isi);
-      await fetchPengumuman();
+      await _safeRefreshPengumuman();
       return null;
     } catch (error) {
       final message = _errorText(error);
@@ -128,11 +132,12 @@ class KomplainPengumumanProvider extends ChangeNotifier {
     }
   }
 
+  // Menghapus pengumuman dari Supabase lalu menyegarkan daftar pengumuman
   Future<String?> deletePengumuman(int id) async {
     _startSubmitting();
     try {
       await _service.deletePengumuman(id);
-      await fetchPengumuman();
+      await _safeRefreshPengumuman();
       return null;
     } catch (error) {
       final message = _errorText(error);
@@ -141,6 +146,20 @@ class KomplainPengumumanProvider extends ChangeNotifier {
     } finally {
       _stopSubmitting();
     }
+  }
+
+  // Menyegarkan daftar komplain secara aman tanpa menggagalkan hasil utama update
+  Future<void> _safeRefreshKomplain() async {
+    try {
+      await fetchKomplain();
+    } catch (_) {}
+  }
+
+  // Menyegarkan daftar pengumuman secara aman tanpa menggagalkan hasil utama CRUD
+  Future<void> _safeRefreshPengumuman() async {
+    try {
+      await fetchPengumuman();
+    } catch (_) {}
   }
 
   void _startSubmitting() {
@@ -155,8 +174,15 @@ class KomplainPengumumanProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Menghapus awalan teknis 'Exception: ' agar pesan kesalahan ramah dibaca pengguna
   String _errorText(Object error) {
-    if (error is ApiException) return error.message;
-    return error.toString();
+    if (error is PostgrestException && error.message.trim().isNotEmpty) {
+      return error.message.trim();
+    }
+    final text = error.toString();
+    if (text.startsWith('Exception: ')) {
+      return text.substring('Exception: '.length);
+    }
+    return text;
   }
 }
