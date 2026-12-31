@@ -16,11 +16,15 @@ class KostaraNavItemData {
   });
 }
 
+// Komponen navbar melayang bergaya Editorial Bento untuk navigasi utama
 class KostaraFloatingNavbar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
   final int penghuniBadge;
   final int lainnyaBadge;
+
+  // Daftar tab kustom opsional (misalnya 4 tab untuk shell penyewa)
+  final List<KostaraNavItemData>? items;
 
   const KostaraFloatingNavbar({
     super.key,
@@ -28,40 +32,45 @@ class KostaraFloatingNavbar extends StatelessWidget {
     required this.onTap,
     this.penghuniBadge = 0,
     this.lainnyaBadge = 0,
+    this.items,
   });
 
   @override
   Widget build(BuildContext context) {
-    final items = <KostaraNavItemData>[
-      const KostaraNavItemData(
-        label: 'Beranda',
-        icon: Icons.home_outlined,
-        activeIcon: Icons.home_rounded,
-      ),
-      const KostaraNavItemData(
-        label: 'Unit',
-        icon: Icons.home_work_outlined,
-        activeIcon: Icons.home_work_rounded,
-      ),
-      KostaraNavItemData(
-        label: 'Penghuni',
-        icon: Icons.people_outline_rounded,
-        activeIcon: Icons.people_rounded,
-        badgeCount: penghuniBadge,
-      ),
-      const KostaraNavItemData(
-        label: 'Keuangan',
-        icon: Icons.account_balance_wallet_outlined,
-        activeIcon: Icons.account_balance_wallet_rounded,
-      ),
-      KostaraNavItemData(
-        label: 'Lainnya',
-        icon: Icons.grid_view_outlined,
-        activeIcon: Icons.grid_view_rounded,
-        badgeCount: lainnyaBadge,
-      ),
-    ];
+    // Menggunakan tab kustom bila tersedia, atau 5 tab default milik admin
+    final navItems =
+        items ??
+        <KostaraNavItemData>[
+          const KostaraNavItemData(
+            label: 'Beranda',
+            icon: Icons.home_outlined,
+            activeIcon: Icons.home_rounded,
+          ),
+          const KostaraNavItemData(
+            label: 'Unit',
+            icon: Icons.home_work_outlined,
+            activeIcon: Icons.home_work_rounded,
+          ),
+          KostaraNavItemData(
+            label: 'Penghuni',
+            icon: Icons.people_outline_rounded,
+            activeIcon: Icons.people_rounded,
+            badgeCount: penghuniBadge,
+          ),
+          const KostaraNavItemData(
+            label: 'Keuangan',
+            icon: Icons.account_balance_wallet_outlined,
+            activeIcon: Icons.account_balance_wallet_rounded,
+          ),
+          KostaraNavItemData(
+            label: 'Lainnya',
+            icon: Icons.grid_view_outlined,
+            activeIcon: Icons.grid_view_rounded,
+            badgeCount: lainnyaBadge,
+          ),
+        ];
 
+    // Pembuatan kontainer navbar bawah berbentuk kapsul
     return Container(
       decoration: BoxDecoration(
         color: KostaraColors.surfaceCard,
@@ -79,8 +88,8 @@ class KostaraFloatingNavbar extends StatelessWidget {
       ),
       padding: const EdgeInsets.all(6),
       child: Row(
-        children: List.generate(items.length, (index) {
-          final item = items[index];
+        children: List.generate(navItems.length, (index) {
+          final item = navItems[index];
           final isActive = index == currentIndex;
           return Expanded(
             child: _NavPillTile(

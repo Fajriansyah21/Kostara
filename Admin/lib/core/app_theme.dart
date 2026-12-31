@@ -12,7 +12,7 @@ class KostaraColors {
   // Palet aksen & teks
   static const Color deepOcean = Color(0xFF3A4F66);
   static const Color onSurfaceDeep = Color(0xFF1C3248);
-  static const Color dustyBlue = Color(0xFF6D869E);
+  static const Color dustyBlue = Color.fromARGB(255, 0, 3, 6);
   static const Color onSecondary = Color(0xFF1C1C1D);
   static const Color sandyBeige = Color(0xFFD8C6A6);
   static const Color softTaupe = Color(0xFFB7B1A6);

@@ -45,6 +45,7 @@ dependencies:
   intl: ^0.20.3
   file_picker: ^13.6.3
   google_fonts: ^9.0.0
+  supabase_flutter: ^2.18.6
 
 dev_dependencies:
   flutter_test:

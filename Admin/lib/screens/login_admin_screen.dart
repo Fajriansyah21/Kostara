@@ -34,9 +34,10 @@ class _LoginAdminScreenState extends State<LoginAdminScreen> {
       return;
     }
 
+    // Memanggil proses masuk melalui AuthProvider dengan parameter bernama
     await context.read<AuthProvider>().login(
-      _emailController.text,
-      _passwordController.text,
+      email: _emailController.text,
+      password: _passwordController.text,
     );
   }
 

@@ -34,6 +34,7 @@ class _ManajemenUnitScreenState extends State<ManajemenUnitScreen> {
     _load();
   }
 
+  // Memuat ulang daftar unit dari Supabase sekaligus sinkronisasi state provider
   Future<void> _load() async {
     setState(() {
       _isLoading = true;
@@ -41,6 +42,9 @@ class _ManajemenUnitScreenState extends State<ManajemenUnitScreen> {
     });
     try {
       await _unitProvider.fetchUnits();
+      if (_unitProvider.errorMessage != null) {
+        _errorMessage = _unitProvider.errorMessage;
+      }
     } catch (e) {
       _errorMessage = e.toString();
     } finally {
@@ -48,31 +52,47 @@ class _ManajemenUnitScreenState extends State<ManajemenUnitScreen> {
     }
   }
 
+  // Menyegarkan ringkasan dashboard secara aman tanpa menggagalkan aksi unit jika dashboard belum dimigrasi
+  void _safeRefreshDashboard() {
+    try {
+      _dashboardProvider.fetchDashboard();
+    } catch (_) {
+      // Mengabaikan kegagalan refresh dashboard sementara tahap migrasi dashboard belum selesai
+    }
+  }
+
   List<UnitModel> get _units => _unitProvider.filteredUnits;
   int _count(String? status) => _unitProvider.countByStatus(status);
 
-  void _setFilter(String? status) => setState(() => _filterStatus = status);
+  // Memperbarui filter status baik di state lokal maupun di UnitProvider
+  void _setFilter(String? status) {
+    _unitProvider.setFilter(status);
+    setState(() => _filterStatus = status);
+  }
 
+  // Membuka formulir tambah unit baru lalu menyegarkan daftar jika berhasil disimpan
   Future<void> _addUnit() async {
     final result = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => const FormUnitScreen()),
     );
     if (result == true) {
       _load();
-      _dashboardProvider.fetchDashboard();
+      _safeRefreshDashboard();
     }
   }
 
+  // Membuka formulir ubah unit dan kelola foto lalu menyegarkan daftar jika ada perubahan
   Future<void> _editUnit(UnitModel unit) async {
     final result = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => FormUnitScreen(unit: unit)),
     );
     if (result == true) {
       _load();
-      _dashboardProvider.fetchDashboard();
+      _safeRefreshDashboard();
     }
   }
 
+  // Menampilkan dialog konfirmasi dan menghapus unit melalui UnitProvider berbasis Supabase
   Future<void> _deleteUnit(UnitModel unit) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -99,7 +119,7 @@ class _ManajemenUnitScreenState extends State<ManajemenUnitScreen> {
       final error = await _unitProvider.deleteUnit(unit.id);
       if (error == null) {
         _load();
-        _dashboardProvider.fetchDashboard();
+        _safeRefreshDashboard();
       } else {
         _showErrorSnackBar(error);
       }
@@ -110,10 +130,12 @@ class _ManajemenUnitScreenState extends State<ManajemenUnitScreen> {
     }
   }
 
+  // Menampilkan pesan kesalahan penghapusan unit yang ramah berbahasa Indonesia
   void _showErrorSnackBar(String error) {
     String message = error;
-    if (error.contains('409')) {
-      message = 'Unit tidak dapat dihapus karena masih memiliki data terkait.';
+    if (error.contains('409') || error.contains('23503')) {
+      message =
+          'Unit tidak dapat dihapus karena masih memiliki riwayat kontrak.';
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),

@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -98,7 +96,12 @@ class _FormUnitScreenState extends State<FormUnitScreen> {
         return;
       }
 
-      await context.read<DashboardProvider>().fetchDashboard();
+      // Menyegarkan dashboard secara aman agar error dashboard lama tidak menggagalkan simpan unit
+      try {
+        await context.read<DashboardProvider>().fetchDashboard();
+      } catch (_) {
+        // Mengabaikan error refresh dashboard sementara dashboard belum dimigrasi ke Supabase
+      }
       if (!mounted) return;
 
       if (_unit == null) {
