@@ -7,7 +7,9 @@ import '../../core/pdf_share_helper.dart';
 import '../../models/kontrak_model.dart';
 import '../../models/pembayaran_model.dart';
 import '../../models/tagihan_model.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/dashboard_provider.dart';
+import '../../providers/keuangan_provider.dart';
 import '../../providers/penghuni_provider.dart';
 import '../../providers/unit_provider.dart';
 import '../../widgets/kostara_bento_card.dart';
@@ -83,9 +85,12 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
     return mounted && confirmed == true;
   }
 
+  // Mengonfirmasi pembayaran (disetujui/ditolak) dan menyegarkan dashboard, keuangan, serta unit
   Future<void> _confirmPayment(
     PenghuniProvider provider,
     PembayaranModel payment, {
+    required TagihanModel tagihan,
+    required KontrakModel kontrak,
     required String status,
   }) async {
     final label = status == 'disetujui' ? 'Setujui' : 'Tolak';
@@ -99,12 +104,19 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
       if (!mounted || !confirmed) return;
 
       final dashboardProvider = context.read<DashboardProvider>();
+      final keuanganProvider = context.read<KeuanganProvider>();
       final unitProvider = status == 'disetujui'
           ? context.read<UnitProvider>()
           : null;
+      final namaAdmin = context.read<AuthProvider>().user?.namaLengkap.trim();
       final error = await provider.konfirmasiPembayaran(
         payment.id,
         statusKonfirmasi: status,
+        tagihan: tagihan,
+        kontrak: kontrak,
+        namaAdmin: (namaAdmin == null || namaAdmin.isEmpty)
+            ? 'Pengelola Kostara'
+            : namaAdmin,
       );
       if (!mounted) return;
       if (error != null) {
@@ -112,48 +124,85 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
         return;
       }
 
-      await dashboardProvider.fetchDashboard();
+      // Menyegarkan dashboard, arus kas, dan status unit secara aman
+      try {
+        await dashboardProvider.fetchDashboard();
+      } catch (_) {}
+      if (!mounted) return;
+      try {
+        await keuanganProvider.fetchKeuangan();
+      } catch (_) {}
       if (!mounted) return;
       if (unitProvider != null) {
-        await unitProvider.fetchUnits();
+        try {
+          await unitProvider.fetchUnits();
+        } catch (_) {}
         if (!mounted) return;
       }
       _showMessage(
         status == 'disetujui'
-            ? 'Pembayaran berhasil disetujui.'
+            ? 'Pembayaran berhasil disetujui. Kuitansi digital siap diunduh.'
             : 'Pembayaran berhasil ditolak.',
       );
     });
   }
 
+  // Mengunduh dan membagikan PDF privat dari bucket dokumen-privat, dengan fallback signed URL
   Future<void> _sharePrivatePdf(
     PenghuniProvider provider,
-    String url, {
+    String path, {
     required String filename,
     String? text,
     String? subject,
   }) async {
     await _runBusy(filename, () async {
-      var downloadUrl = url;
-      if (downloadUrl.contains('/pembayaran/') &&
-          downloadUrl.contains('/kuitansi') &&
-          !downloadUrl.contains('download=')) {
-        downloadUrl += downloadUrl.contains('?') ? '&download=1' : '?download=1';
+      try {
+        final bytes = await provider.fetchPrivateBytes(path);
+        if (!mounted) return;
+        final error = await PdfShareHelper.shareOrDownloadPdf(
+          bytes: bytes,
+          filename: filename,
+          text: text,
+          subject: subject,
+        );
+        if (!mounted) return;
+        if (error != null) {
+          final signedUrl = await provider.createPrivateSignedUrl(path);
+          if (!mounted) return;
+          final openError = await PdfShareHelper.openSignedUrl(signedUrl);
+          if (!mounted) return;
+          _showMessage(openError ?? 'Tautan dokumen dibuka.', isError: openError != null);
+          return;
+        }
+        _showMessage('PDF siap dibagikan atau diunduh.');
+      } catch (e) {
+        if (!mounted) return;
+        _showMessage(
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
       }
-
-      final bytes = await provider.fetchPrivateBytes(downloadUrl);
-      if (!mounted) return;
-      final error = await PdfShareHelper.shareOrDownloadPdf(
-        bytes: bytes,
-        filename: filename,
-        text: text,
-        subject: subject,
-      );
-      if (!mounted) return;
-      _showMessage(error ?? 'PDF siap dibagikan atau diunduh.', isError: error != null);
     });
   }
 
+  // Membuka signed URL sementara untuk berkas PDF privat di browser atau aplikasi eksternal
+  Future<void> _openPrivateSignedUrl(
+    PenghuniProvider provider,
+    String path, {
+    required String busyLabel,
+  }) async {
+    await _runBusy(busyLabel, () async {
+      final url = await provider.createPrivateSignedUrl(path);
+      if (!mounted) return;
+      final error = await PdfShareHelper.openSignedUrl(url);
+      if (!mounted) return;
+      if (error != null) {
+        _showMessage(error, isError: true);
+      }
+    });
+  }
+
+  // Memilih PDF perjanjian (maks 5 MB) lalu mengunggah ke folder perjanjian/<kontrak.userId>/
   Future<void> _uploadAgreement(
     PenghuniProvider provider,
     KontrakModel kontrak,
@@ -169,6 +218,7 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
 
       final error = await provider.uploadPerjanjianPdf(
         kontrak.id,
+        tenantUserId: kontrak.userId,
         bytes: result.bytes,
         filename: result.filename,
       );
@@ -180,17 +230,78 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
     });
   }
 
+  // Membuat Bundel PDF Pak RT dari KTP, KK, dan Foto Wajah lalu langsung membagikannya
   Future<void> _generateRtPdf(
     PenghuniProvider provider,
     KontrakModel kontrak,
   ) async {
-    final label = kontrak.pdfRtUrl == null ? 'Buat Bundel PDF' : 'Buat Ulang PDF';
+    final label = kontrak.pdfRtUrl == null
+        ? 'Buat & Kirim PDF ke Pak RT'
+        : 'Buat Ulang PDF RT';
+    final kodeUnit = kontrak.unit?.kodeUnit ?? 'unit';
+    final namaPenyewa = kontrak.user?.namaLengkap ?? 'penyewa';
     await _runBusy(label, () async {
-      final result = await provider.generatePdfRt(kontrak.id);
+      final result = await provider.generateAndSavePdfRt(kontrak);
+      if (!mounted) return;
+      if (result.error != null || result.bytes == null) {
+        _showMessage(
+          result.error ?? 'Bundel PDF Pak RT belum berhasil dibuat.',
+          isError: true,
+        );
+        return;
+      }
+
+      final shareError = await PdfShareHelper.shareOrDownloadPdf(
+        bytes: result.bytes!,
+        filename: result.filename ?? 'bundel_rt_$kodeUnit.pdf',
+        text:
+            'Mohon izin melaporkan data penghuni baru Kostara unit $kodeUnit atas nama $namaPenyewa.',
+        subject: 'Bundel data penghuni Kostara',
+      );
       if (!mounted) return;
       _showMessage(
-        result.error ?? 'Bundel PDF berhasil dibuat.',
-        isError: result.error != null,
+        shareError ?? 'Bundel PDF Pak RT berhasil dibuat dan siap dibagikan.',
+        isError: shareError != null,
+      );
+    });
+  }
+
+  // Mengambil atau membuat kuitansi digital PDF untuk pembayaran berstatus disetujui
+  Future<void> _openReceiptPdf(
+    PenghuniProvider provider,
+    PembayaranModel payment,
+    TagihanModel tagihan,
+    KontrakModel kontrak,
+  ) async {
+    final busyLabel = 'kuitansi_${payment.id}.pdf';
+    await _runBusy(busyLabel, () async {
+      final namaAdmin = context.read<AuthProvider>().user?.namaLengkap.trim();
+      final result = await provider.generateOrFetchKuitansiPdf(
+        pembayaran: payment,
+        tagihan: tagihan,
+        kontrak: kontrak,
+        namaAdmin: (namaAdmin == null || namaAdmin.isEmpty)
+            ? 'Pengelola Kostara'
+            : namaAdmin,
+      );
+      if (!mounted) return;
+      if (result.error != null || result.bytes == null) {
+        _showMessage(
+          result.error ?? 'Kuitansi digital belum dapat dibuat.',
+          isError: true,
+        );
+        return;
+      }
+
+      final shareError = await PdfShareHelper.shareOrDownloadPdf(
+        bytes: result.bytes!,
+        filename: result.filename ?? busyLabel,
+        subject: 'Kuitansi pembayaran Kostara',
+      );
+      if (!mounted) return;
+      _showMessage(
+        shareError ?? 'Kuitansi digital siap dibagikan atau diunduh.',
+        isError: shareError != null,
       );
     });
   }
@@ -336,6 +447,7 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
 
   Widget _buildPaymentCard(
     PenghuniProvider provider,
+    KontrakModel kontrak,
     List<TagihanModel> tagihanList,
   ) {
     return BentoCard(
@@ -349,14 +461,18 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
           else
             for (var index = 0; index < tagihanList.length; index++) ...[
               if (index > 0) const Divider(height: KostaraSpacing.xl),
-              _buildInvoice(provider, tagihanList[index]),
+              _buildInvoice(provider, kontrak, tagihanList[index]),
             ],
         ],
       ),
     );
   }
 
-  Widget _buildInvoice(PenghuniProvider provider, TagihanModel tagihan) {
+  Widget _buildInvoice(
+    PenghuniProvider provider,
+    KontrakModel kontrak,
+    TagihanModel tagihan,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -391,15 +507,19 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
         else
           for (var index = 0; index < tagihan.pembayaran.length; index++) ...[
             if (index > 0) const Divider(height: KostaraSpacing.lg),
-            _buildPayment(provider, tagihan.pembayaran[index]),
+            _buildPayment(provider, kontrak, tagihan, tagihan.pembayaran[index]),
           ],
       ],
     );
   }
 
-  Widget _buildPayment(PenghuniProvider provider, PembayaranModel payment) {
+  Widget _buildPayment(
+    PenghuniProvider provider,
+    KontrakModel kontrak,
+    TagihanModel tagihan,
+    PembayaranModel payment,
+  ) {
     final proofUrl = payment.buktiTransferUrl;
-    final receiptUrl = payment.kuitansiUrl;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -441,7 +561,13 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
                 isLoading: _isActionBusy && _busyLabel == 'Setujui',
                 onPressed: _isActionBusy
                     ? null
-                    : () => _confirmPayment(provider, payment, status: 'disetujui'),
+                    : () => _confirmPayment(
+                        provider,
+                        payment,
+                        tagihan: tagihan,
+                        kontrak: kontrak,
+                        status: 'disetujui',
+                      ),
               ),
               KostaraPillButton(
                 label: 'Tolak',
@@ -451,25 +577,26 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
                 isLoading: _isActionBusy && _busyLabel == 'Tolak',
                 onPressed: _isActionBusy
                     ? null
-                    : () => _confirmPayment(provider, payment, status: 'ditolak'),
+                    : () => _confirmPayment(
+                        provider,
+                        payment,
+                        tagihan: tagihan,
+                        kontrak: kontrak,
+                        status: 'ditolak',
+                      ),
               ),
             ],
           ),
         ],
-        if (payment.statusKonfirmasi == 'disetujui' && receiptUrl != null) ...[
+        if (payment.statusKonfirmasi == 'disetujui') ...[
           const SizedBox(height: KostaraSpacing.md),
           KostaraPillButton(
-            label: 'Unduh / Bagikan Kuitansi',
-            icon: Icons.share_outlined,
+            label: 'Kuitansi',
+            icon: Icons.receipt_outlined,
             isLoading: _isActionBusy && _busyLabel == 'kuitansi_${payment.id}.pdf',
             onPressed: _isActionBusy
                 ? null
-                : () => _sharePrivatePdf(
-                    provider,
-                    receiptUrl,
-                    filename: 'kuitansi_${payment.id}.pdf',
-                    subject: 'Kuitansi pembayaran Kostara',
-                  ),
+                : () => _openReceiptPdf(provider, payment, tagihan, kontrak),
           ),
         ],
       ],
@@ -489,8 +616,22 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
           if (url != null) ...[
             const SizedBox(height: KostaraSpacing.md),
             KostaraPillButton(
+              label: 'Lihat Perjanjian',
+              icon: Icons.open_in_new_rounded,
+              isLoading: _isActionBusy && _busyLabel == 'lihat_perjanjian_${kontrak.id}',
+              onPressed: _isActionBusy
+                  ? null
+                  : () => _openPrivateSignedUrl(
+                      provider,
+                      url,
+                      busyLabel: 'lihat_perjanjian_${kontrak.id}',
+                    ),
+            ),
+            const SizedBox(height: KostaraSpacing.sm),
+            KostaraPillButton(
               label: 'Unduh / Bagikan Perjanjian',
               icon: Icons.download_outlined,
+              outlined: true,
               isLoading: _isActionBusy && _busyLabel == 'perjanjian_${kontrak.id}.pdf',
               onPressed: _isActionBusy
                   ? null
@@ -519,7 +660,9 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
     final url = kontrak.pdfRtUrl;
     final kodeUnit = kontrak.unit?.kodeUnit ?? 'unit';
     final namaPenyewa = kontrak.user?.namaLengkap ?? 'penyewa';
-    final label = url == null ? 'Buat Bundel PDF' : 'Buat Ulang PDF';
+    final label = url == null
+        ? 'Buat & Kirim PDF ke Pak RT'
+        : 'Buat Ulang PDF RT';
     return BentoCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -533,7 +676,6 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
           KostaraPillButton(
             label: label,
             icon: Icons.auto_awesome_outlined,
-            outlined: true,
             isLoading: _isActionBusy && _busyLabel == label,
             onPressed: _isActionBusy ? null : () => _generateRtPdf(provider, kontrak),
           ),
@@ -542,6 +684,7 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
             KostaraPillButton(
               label: 'Bagikan PDF ke WA / Share',
               icon: Icons.share_outlined,
+              outlined: true,
               isLoading: _isActionBusy && _busyLabel == 'bundel_rt_$kodeUnit.pdf',
               onPressed: _isActionBusy
                   ? null
@@ -552,6 +695,20 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
                       text:
                           'Mohon izin melaporkan data penghuni baru Kostara unit $kodeUnit atas nama $namaPenyewa.',
                       subject: 'Bundel data penghuni Kostara',
+                    ),
+            ),
+            const SizedBox(height: KostaraSpacing.sm),
+            KostaraPillButton(
+              label: 'Buka Tautan Sementara',
+              icon: Icons.open_in_new_rounded,
+              outlined: true,
+              isLoading: _isActionBusy && _busyLabel == 'lihat_rt_${kontrak.id}',
+              onPressed: _isActionBusy
+                  ? null
+                  : () => _openPrivateSignedUrl(
+                      provider,
+                      url,
+                      busyLabel: 'lihat_rt_${kontrak.id}',
                     ),
             ),
           ],
@@ -606,7 +763,7 @@ class _DetailPenghuniScreenState extends State<DetailPenghuniScreen> {
                   const SizedBox(height: KostaraSpacing.md),
                   _buildIdentityCard(kontrak),
                   const SizedBox(height: KostaraSpacing.md),
-                  _buildPaymentCard(provider, tagihanList),
+                  _buildPaymentCard(provider, kontrak, tagihanList),
                   const SizedBox(height: KostaraSpacing.md),
                   _buildAgreementCard(provider, kontrak),
                   const SizedBox(height: KostaraSpacing.md),

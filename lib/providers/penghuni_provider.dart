@@ -2,15 +2,16 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/kontrak_model.dart';
+import '../models/pembayaran_model.dart';
 import '../models/tagihan_model.dart';
 import '../models/verifikasi_model.dart';
 import '../services/admin_service.dart';
-import '../services/api_service.dart';
+import '../services/pdf_generator_service.dart';
 
-// Provider manajemen state untuk data penghuni, verifikasi identitas, kontrak, tagihan, dan pembayaran
+// Provider manajemen state untuk data penghuni, verifikasi identitas, kontrak, tagihan, pembayaran, dan dokumen privat
 class PenghuniProvider extends ChangeNotifier {
   final AdminService _adminService;
-  final ApiService _api;
+  final PdfGeneratorService _pdfGenerator;
 
   List<VerifikasiModel> _verifikasiList = [];
   List<KontrakModel> _kontrakList = [];
@@ -18,9 +19,11 @@ class PenghuniProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
 
-  PenghuniProvider({AdminService? adminService, ApiService? apiService})
-    : _adminService = adminService ?? AdminService(),
-      _api = apiService ?? ApiService();
+  PenghuniProvider({
+    AdminService? adminService,
+    PdfGeneratorService? pdfGenerator,
+  }) : _adminService = adminService ?? AdminService(),
+       _pdfGenerator = pdfGenerator ?? PdfGeneratorService();
 
   List<VerifikasiModel> get verifikasiList => _verifikasiList;
   List<KontrakModel> get kontrakList => _kontrakList;
@@ -104,10 +107,13 @@ class PenghuniProvider extends ChangeNotifier {
     }
   }
 
-  // Mengonfirmasi pembayaran melalui RPC konfirmasi_pembayaran lalu me-refresh seluruh data
+  // Mengonfirmasi pembayaran via RPC lalu mencoba membuat kuitansi PDF secara best-effort saat disetujui
   Future<String?> konfirmasiPembayaran(
     int pembayaranId, {
     required String statusKonfirmasi,
+    TagihanModel? tagihan,
+    KontrakModel? kontrak,
+    String? namaAdmin,
   }) async {
     try {
       await _adminService.konfirmasiPembayaran(
@@ -115,6 +121,31 @@ class PenghuniProvider extends ChangeNotifier {
         status: statusKonfirmasi,
       );
       await fetchAll();
+
+      // Mencoba membuat dan menyimpan PDF kuitansi otomatis tanpa membatalkan konfirmasi bila gagal
+      if (statusKonfirmasi == 'disetujui' &&
+          tagihan != null &&
+          kontrak != null) {
+        try {
+          final updatedTagihan = _tagihanList
+              .where((t) => t.id == tagihan.id)
+              .firstOrNull ??
+              tagihan;
+          final updatedPembayaran = updatedTagihan.pembayaran
+              .where((p) => p.id == pembayaranId)
+              .firstOrNull;
+          if (updatedPembayaran != null) {
+            await generateOrFetchKuitansiPdf(
+              pembayaran: updatedPembayaran,
+              tagihan: updatedTagihan,
+              kontrak: kontrak,
+              namaAdmin: namaAdmin ?? 'Pengelola Kostara',
+            );
+          }
+        } catch (_) {
+          // Kegagalan pembuatan PDF otomatis tidak menggagalkan konfirmasi pembayaran yang sudah sah
+        }
+      }
       return null;
     } on PostgrestException catch (e) {
       return _friendlyPostgrestMessage(e);
@@ -123,44 +154,129 @@ class PenghuniProvider extends ChangeNotifier {
     }
   }
 
-  // Mengunggah dokumen PDF perjanjian sewa (masih memakai layanan lama sampai migrasi penuh)
+  // Mengunggah dokumen PDF perjanjian sewa ke bucket dokumen-privat folder perjanjian/<tenantUserId>/
   Future<String?> uploadPerjanjianPdf(
     int kontrakId, {
+    required String tenantUserId,
     required Uint8List bytes,
     required String filename,
   }) async {
     try {
-      await _api.postMultipartBytes(
-        '/admin/kontrak/$kontrakId/perjanjian',
-        fields: const {'_method': 'PUT'},
-        fileField: 'dokumen',
+      await _adminService.uploadPerjanjianPdf(
+        kontrakId,
+        tenantUserId: tenantUserId,
         bytes: bytes,
         filename: filename,
       );
       await fetchAll();
       return null;
-    } on ApiException catch (e) {
-      return e.message;
+    } on PostgrestException catch (e) {
+      return _friendlyPostgrestMessage(e);
+    } on StorageException catch (_) {
+      return 'PDF perjanjian belum berhasil diunggah. Silakan coba lagi.';
     } catch (e) {
       return _cleanErrorMessage(e);
     }
   }
 
-  // Membuat bundel PDF laporan Pak RT (masih memakai layanan lama sampai migrasi penuh)
-  Future<({String? pdfRtUrl, String? error})> generatePdfRt(
-    int kontrakId,
-  ) async {
+  // Membuat Bundel PDF Pak RT dari KTP, KK, dan Foto Wajah, menyimpannya ke pdf_rt/<tenantUserId>/, lalu mengembalikan bytes
+  Future<({Uint8List? bytes, String? filename, String? error})>
+      generateAndSavePdfRt(KontrakModel kontrak) async {
     try {
-      final res = await _api.post('/admin/kontrak/$kontrakId/pdf-rt', {});
-      final url = (res['data'] as Map<String, dynamic>?)?['pdf_rt_url']
-          ?.toString();
-      await fetchAll();
-      return (pdfRtUrl: url, error: null);
-    } on ApiException catch (e) {
-      return (pdfRtUrl: null, error: e.message);
+      final verif = kontrak.verifikasi;
+      final ktpBytes = await _safeDownloadImage(verif?.fotoKtpPath);
+      final kkBytes = await _safeDownloadImage(verif?.fotoKkPath);
+      final wajahBytes = await _safeDownloadImage(verif?.fotoWajahPath);
+
+      final pdfBytes = await _pdfGenerator.buildBundelRtPdf(
+        kontrak: kontrak,
+        ktpBytes: ktpBytes,
+        kkBytes: kkBytes,
+        wajahBytes: wajahBytes,
+      );
+      final kodeUnit = (kontrak.unit?.kodeUnit ?? 'unit').replaceAll(
+        RegExp(r'[^a-zA-Z0-9_-]'),
+        '_',
+      );
+      final filename = 'bundel_rt_$kodeUnit.pdf';
+
+      await _adminService.simpanPdfRt(
+        kontrak.id,
+        tenantUserId: kontrak.userId,
+        bytes: pdfBytes,
+        filename: filename,
+      );
+      await _safeFetchAll();
+
+      return (bytes: pdfBytes, filename: filename, error: null);
     } catch (e) {
-      return (pdfRtUrl: null, error: _cleanErrorMessage(e));
+      return (bytes: null, filename: null, error: _cleanErrorMessage(e));
     }
+  }
+
+  // Mengambil kuitansi PDF yang sudah tersimpan atau membuatnya baru lalu mengunggah ke kuitansi/<tenantUserId>/
+  Future<({Uint8List? bytes, String? filename, String? error})>
+      generateOrFetchKuitansiPdf({
+    required PembayaranModel pembayaran,
+    required TagihanModel tagihan,
+    required KontrakModel kontrak,
+    required String namaAdmin,
+  }) async {
+    final safeNomor = (pembayaran.nomorKuitansi ?? 'kwt_${pembayaran.id}')
+        .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final filename = 'kuitansi_$safeNomor.pdf';
+
+    try {
+      final existingPath = pembayaran.fileKuitansiPath?.trim() ?? '';
+      if (existingPath.isNotEmpty) {
+        try {
+          final existingBytes = await _adminService.downloadPrivateBytes(
+            existingPath,
+          );
+          if (existingBytes.isNotEmpty) {
+            return (bytes: existingBytes, filename: filename, error: null);
+          }
+        } catch (_) {
+          // Jika berkas lama gagal diunduh, lanjut membuat ulang kuitansi PDF
+        }
+      }
+
+      final pdfBytes = await _pdfGenerator.buildKuitansiPdf(
+        pembayaran: pembayaran,
+        tagihan: tagihan,
+        kontrak: kontrak,
+        namaAdmin: namaAdmin,
+      );
+      await _adminService.simpanKuitansiPdf(
+        pembayaran.id,
+        tenantUserId: kontrak.userId,
+        bytes: pdfBytes,
+        nomorKuitansi: pembayaran.nomorKuitansi ?? 'kwt_${pembayaran.id}',
+      );
+      await _safeFetchAll();
+
+      return (bytes: pdfBytes, filename: filename, error: null);
+    } catch (e) {
+      return (bytes: null, filename: null, error: _cleanErrorMessage(e));
+    }
+  }
+
+  // Mengunduh foto identitas secara aman; kegagalan 1 foto tidak menggagalkan pembuatan PDF RT
+  Future<Uint8List?> _safeDownloadImage(String? path) async {
+    final cleanPath = path?.trim() ?? '';
+    if (cleanPath.isEmpty) return null;
+    try {
+      return await _adminService.downloadPrivateBytes(cleanPath);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Menyegarkan state penghuni tanpa menggagalkan hasil utama operasi dokumen
+  Future<void> _safeFetchAll() async {
+    try {
+      await fetchAll();
+    } catch (_) {}
   }
 
   // Mengunduh bytes berkas privat dari bucket dokumen-privat Supabase Storage

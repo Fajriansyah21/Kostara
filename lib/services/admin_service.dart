@@ -531,6 +531,183 @@ class AdminService {
     return cleaned;
   }
 
+  // Mengunggah PDF privat ke struktur 2 level {kategori}/{tenantUserId}/{nama_file}
+  Future<String> uploadPrivatePdf({
+    required String kategori,
+    required String tenantUserId,
+    required Uint8List bytes,
+    required String filename,
+  }) async {
+    const maxBytes = 5 * 1024 * 1024;
+    if (tenantUserId.trim().isEmpty) {
+      throw Exception('ID penyewa tidak valid untuk penyimpanan dokumen.');
+    }
+    if (bytes.isEmpty) {
+      throw Exception('Berkas PDF kosong dan tidak dapat diunggah.');
+    }
+    if (bytes.length > maxBytes) {
+      throw Exception('Ukuran berkas PDF melebihi batas maksimal 5 MB.');
+    }
+
+    final cleanName = _sanitizeFileName(
+      filename.toLowerCase().endsWith('.pdf') ? filename : '$filename.pdf',
+    );
+    final storagePath = SupabaseConfig.buildPrivatePath(
+      kategori: kategori,
+      userId: tenantUserId.trim(),
+      namaFile: cleanName,
+    );
+
+    try {
+      await _supabase.storage
+          .from(SupabaseConfig.dokumenPrivatBucket)
+          .uploadBinary(
+            storagePath,
+            bytes,
+            fileOptions: const FileOptions(
+              contentType: 'application/pdf',
+              upsert: false,
+            ),
+          );
+      return storagePath;
+    } on StorageException catch (_) {
+      throw Exception(
+        'Berkas PDF belum berhasil diunggah ke penyimpanan privat.',
+      );
+    }
+  }
+
+  // Mengunggah PDF perjanjian sewa baru, memperbarui kontrak_sewa, lalu menghapus berkas lama
+  Future<String> uploadPerjanjianPdf(
+    int kontrakId, {
+    required String tenantUserId,
+    required Uint8List bytes,
+    required String filename,
+  }) async {
+    final existing = await _supabase
+        .from('kontrak_sewa')
+        .select('dokumen_perjanjian_path')
+        .eq('id', kontrakId)
+        .maybeSingle();
+    final oldPath = existing?['dokumen_perjanjian_path']?.toString() ?? '';
+
+    final newPath = await uploadPrivatePdf(
+      kategori: 'perjanjian',
+      tenantUserId: tenantUserId,
+      bytes: bytes,
+      filename: filename,
+    );
+
+    try {
+      await _supabase
+          .from('kontrak_sewa')
+          .update({'dokumen_perjanjian_path': newPath})
+          .eq('id', kontrakId);
+    } on PostgrestException catch (_) {
+      await _safeRemovePrivateFile(newPath);
+      throw Exception(
+        'Lokasi dokumen perjanjian belum berhasil disimpan ke database.',
+      );
+    }
+
+    if (oldPath.isNotEmpty && oldPath != newPath) {
+      await _safeRemovePrivateFile(oldPath);
+    }
+    return newPath;
+  }
+
+  // Menyimpan Bundel PDF Pak RT ke folder pdf_rt/<tenantUserId>/ lalu memperbarui kontrak_sewa
+  Future<String> simpanPdfRt(
+    int kontrakId, {
+    required String tenantUserId,
+    required Uint8List bytes,
+    required String filename,
+  }) async {
+    final existing = await _supabase
+        .from('kontrak_sewa')
+        .select('pdf_rt_path')
+        .eq('id', kontrakId)
+        .maybeSingle();
+    final oldPath = existing?['pdf_rt_path']?.toString() ?? '';
+
+    final newPath = await uploadPrivatePdf(
+      kategori: 'pdf_rt',
+      tenantUserId: tenantUserId,
+      bytes: bytes,
+      filename: filename,
+    );
+
+    try {
+      await _supabase
+          .from('kontrak_sewa')
+          .update({'pdf_rt_path': newPath})
+          .eq('id', kontrakId);
+    } on PostgrestException catch (_) {
+      await _safeRemovePrivateFile(newPath);
+      throw Exception(
+        'Lokasi bundel PDF Pak RT belum berhasil disimpan ke database.',
+      );
+    }
+
+    if (oldPath.isNotEmpty && oldPath != newPath) {
+      await _safeRemovePrivateFile(oldPath);
+    }
+    return newPath;
+  }
+
+  // Menyimpan Kuitansi Digital PDF ke folder kuitansi/<tenantUserId>/ lalu memperbarui pembayaran
+  Future<String> simpanKuitansiPdf(
+    int pembayaranId, {
+    required String tenantUserId,
+    required Uint8List bytes,
+    required String nomorKuitansi,
+  }) async {
+    final existing = await _supabase
+        .from('pembayaran')
+        .select('file_kuitansi_path')
+        .eq('id', pembayaranId)
+        .maybeSingle();
+    final oldPath = existing?['file_kuitansi_path']?.toString() ?? '';
+
+    final safeNomor = nomorKuitansi.trim().isEmpty
+        ? 'kwt_$pembayaranId'
+        : nomorKuitansi.trim().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final newPath = await uploadPrivatePdf(
+      kategori: 'kuitansi',
+      tenantUserId: tenantUserId,
+      bytes: bytes,
+      filename: 'kuitansi_$safeNomor.pdf',
+    );
+
+    try {
+      await _supabase
+          .from('pembayaran')
+          .update({'file_kuitansi_path': newPath})
+          .eq('id', pembayaranId);
+    } on PostgrestException catch (_) {
+      await _safeRemovePrivateFile(newPath);
+      throw Exception(
+        'Lokasi file kuitansi belum berhasil disimpan ke database.',
+      );
+    }
+
+    if (oldPath.isNotEmpty && oldPath != newPath) {
+      await _safeRemovePrivateFile(oldPath);
+    }
+    return newPath;
+  }
+
+  // Menghapus berkas privat lama atau orphan secara best-effort tanpa memutus alur utama
+  Future<void> _safeRemovePrivateFile(String path) async {
+    final cleanPath = _normalizePrivateStoragePath(path);
+    if (cleanPath.isEmpty) return;
+    try {
+      await _supabase.storage
+          .from(SupabaseConfig.dokumenPrivatBucket)
+          .remove([cleanPath]);
+    } catch (_) {}
+  }
+
   // Mengambil daftar transaksi arus kas dan ringkasan bulanan dari Supabase
   Future<ArusKasResponse> getArusKas({String? bulan}) async {
     final periode = _resolvePeriodeDashboard(bulan);
