@@ -95,16 +95,13 @@ class PdfGeneratorService {
           children: [
             _buildHeaderBanner(
               title: 'LAMPIRAN DOKUMEN IDENTITAS',
+              // Generator PDF memakai tanda hubung ASCII agar kompatibel dengan Helvetica
               subtitle:
-                  '${_fallbackText(user?.namaLengkap)} · Unit ${_fallbackText(unit?.kodeUnit)}',
+                  '${_fallbackText(user?.namaLengkap)} - Unit ${_fallbackText(unit?.kodeUnit)}',
               rightText: 'Dicetak: $tanggalCetak',
             ),
             pw.SizedBox(height: 16),
-            _buildImageBox(
-              label: 'Foto KTP',
-              bytes: ktpBytes,
-              height: 195,
-            ),
+            _buildImageBox(label: 'Foto KTP', bytes: ktpBytes, height: 195),
             pw.SizedBox(height: 14),
             _buildImageBox(
               label: 'Foto Kartu Keluarga (KK)',
@@ -155,7 +152,9 @@ class PdfGeneratorService {
       fallback: _fallbackText(tagihan.kodeUnit),
     );
     final namaUnit = _fallbackText(unit?.namaUnit, fallback: 'Unit Kontrakan');
-    final jenisTagihan = tagihan.jenisTagihan.replaceAll('_', ' ').toUpperCase();
+    final jenisTagihan = tagihan.jenisTagihan
+        .replaceAll('_', ' ')
+        .toUpperCase();
     final metodeBayar = pembayaran.metodeBayar.toUpperCase();
 
     doc.addPage(
@@ -188,7 +187,11 @@ class PdfGeneratorService {
                         : '$namaPenyewa ($kontakPenyewa)',
                   ),
                   ('Unit Kontrakan', '$kodeUnit - $namaUnit'),
-                  ('Untuk Pembayaran', '$jenisTagihan · Periode ${tagihan.periode}'),
+                  // Generator PDF memakai pemisah ASCII agar hasil cetak tidak memicu warning Unicode
+                  (
+                    'Untuk Pembayaran',
+                    '$jenisTagihan - Periode ${tagihan.periode}',
+                  ),
                   ('Metode Pembayaran', metodeBayar),
                   (
                     'Tanggal Bayar',
@@ -215,7 +218,9 @@ class PdfGeneratorService {
                 decoration: pw.BoxDecoration(
                   color: _warmIvory,
                   border: pw.Border.all(color: _deepOcean, width: 1.2),
-                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+                  borderRadius: const pw.BorderRadius.all(
+                    pw.Radius.circular(8),
+                  ),
                 ),
                 child: pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,

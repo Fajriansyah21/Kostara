@@ -9,6 +9,7 @@ import 'providers/dashboard_provider.dart';
 import 'providers/keuangan_provider.dart';
 import 'providers/komplain_pengumuman_provider.dart';
 import 'providers/penghuni_provider.dart';
+import 'providers/penyewa_provider.dart';
 import 'providers/unit_provider.dart';
 import 'screens/admin_shell_screen.dart';
 import 'screens/auth/auth_screen.dart';
@@ -51,6 +52,8 @@ class KostaraAdminApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) => KomplainPengumumanProvider(service: AdminService()),
         ),
+        // Provider state khusus alur penyewa
+        ChangeNotifierProvider(create: (_) => PenyewaProvider()),
       ],
       child: MaterialApp(
         title: 'Kostara',

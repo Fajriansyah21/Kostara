@@ -3,7 +3,16 @@
 *.log
 *.pyc
 *.swp
+*.swo
+*.swn
+*~
 .DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
+*.orig
+*.rej
 .atom/
 .build/
 .buildlog/
@@ -12,37 +21,69 @@
 .swiftpm/
 migrate_working_dir/
 
-# IntelliJ related
+# IntelliJ and IDE files
 *.iml
 *.ipr
 *.iws
 .idea/
 
 # The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
+# VS Code which you may wish to include in version control.
 #.vscode/
 
-# Flutter/Dart/Pub related
+# Flutter, Dart, and Pub
 **/doc/api/
 **/ios/Flutter/.last_build_id
-.dart_tool/
-.flutter-plugins-dependencies
-.pub-cache/
-.pub/
-/build/
-/coverage/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.pub-cache/
+**/.pub/
+**/build/
+**/coverage/
+**/.widget_preview/
 
-# Symbolication related
+# Android generated files and local configuration
+**/.gradle/
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+**/captures/
+**/local.properties
+**/key.properties
+**/generated/
+
+# iOS and macOS generated files
+**/Pods/
+**/DerivedData/
+**/xcuserdata/
+**/Flutter/ephemeral/
+**/Flutter/Generated.xcconfig
+**/Flutter/flutter_export_environment.sh
+**/GeneratedPluginRegistrant.*
+**/generated_plugin_registrant.*
+
+# Build outputs produced outside a build/ directory
+*.apk
+*.aab
+*.ipa
+*.msix
+*.msixbundle
+*.appx
+*.dmg
+*.pkg
+*.deb
+*.rpm
+*.appimage
+*.symbols
+*.map.json
+
+# Local environment files; keep examples versioned
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Flutter symbolication and obfuscation metadata
 app.*.symbols
-
-# Obfuscation related
 app.*.map.json
-
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
-
-# Widget Preview related
-.widget_preview/
